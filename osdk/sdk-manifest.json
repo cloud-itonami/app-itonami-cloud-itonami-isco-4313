@@ -1,0 +1,86 @@
+{
+  "ontologyRid": "ri.ontology.main.ontology.cloud-itonami-app-itonami-cloud-itonami-isco-431-v1",
+  "ontologyApiName": "cloudItonamiAppItonamiCloudItonamiIsco4313",
+  "ontologySha256": "3bb0f44b2e8d36fd01772e2da25df46564805e2b32326eac13035751ebb10717",
+  "ontologyMetadataSha256": "172a03d4e8ca45900a12de621df8e521a868d8ef1ac20492bdc1b23a4ec83f2d",
+  "sdkTreeSha256": "0bfce477e016eb08851a886859416a968c0e7cf8eeb48d2c42e2982a72fdc15a",
+  "fileCount": 19,
+  "files": [
+    {
+      "path": "sdk/OntologyMetadata.ts",
+      "sha256": "b631c51c431141cce4221f82c36bbc3563d90f046d69119e6827a57dc8b0de5e"
+    },
+    {
+      "path": "sdk/index.ts",
+      "sha256": "3ced28d05cb18430a9ca3323146831d4f69474d887edde26dba8621dce745bba"
+    },
+    {
+      "path": "sdk/ontology/actions.ts",
+      "sha256": "f131b01dedaaacc2f89401ec15ce8a11acec53190942354c8d8d0d456c8fb4dd"
+    },
+    {
+      "path": "sdk/ontology/actions/applyTaxDeduction.ts",
+      "sha256": "a03b55dd0bab02071aaba90b3c19547ff1f7a101dabf81fc460e36a193151611"
+    },
+    {
+      "path": "sdk/ontology/actions/approveGovernorDecision.ts",
+      "sha256": "0112efc83bc47d519fba0a9e26bf5717e5be66d808459cff92e43495d00d11e6"
+    },
+    {
+      "path": "sdk/ontology/actions/generatePayslip.ts",
+      "sha256": "7424492fdb602738e0879958eef6e2101adc867ede0875848e1ec2abc0e1f89f"
+    },
+    {
+      "path": "sdk/ontology/actions/initiatePayrollRun.ts",
+      "sha256": "f5fd0989909cf927085b85aa20aa16e57352923c4fad23d8abe6421a1eadfcb0"
+    },
+    {
+      "path": "sdk/ontology/actions/registerPayee.ts",
+      "sha256": "9bab06a0e6c723e62770a401f4a7d94bba0063dfbcc219098d65c24b052c952b"
+    },
+    {
+      "path": "sdk/ontology/agents.ts",
+      "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"
+    },
+    {
+      "path": "sdk/ontology/interfaces.ts",
+      "sha256": "880015bae18831f601d8d4b2bac91a534e2cc2b1b79c6e75658dbf90cf86e3b5"
+    },
+    {
+      "path": "sdk/ontology/interfaces/DomainGovernedArtifact.ts",
+      "sha256": "b79079fd11ac614673a36441eaf48ac73baa3a7370e5aca0ceab134f0fd177ea"
+    },
+    {
+      "path": "sdk/ontology/objects.ts",
+      "sha256": "dba0d5cdec32d82699a68dca828679559e173168e65d3f3f3d614ceab6d98066"
+    },
+    {
+      "path": "sdk/ontology/objects/ChinginDaicho.ts",
+      "sha256": "3d53ce88adf2085b460ea8a621943612686b4bdeb9e9acff7aa8d7dbc33bd1ae"
+    },
+    {
+      "path": "sdk/ontology/objects/Payee.ts",
+      "sha256": "6e09003d0b9326ae4955ca722c55a2484a1ebc98109811fd9181450a9ac221f5"
+    },
+    {
+      "path": "sdk/ontology/objects/PayrollActor.ts",
+      "sha256": "b81dad099be7bffb3801db962bbe249cc2495aca53608051368da502dcb3bc52"
+    },
+    {
+      "path": "sdk/ontology/objects/PayrollGovernor.ts",
+      "sha256": "4bf1919bfdd6bea9fd68195b896766a3a305df6bca8d17af8c3dad439ecbae9d"
+    },
+    {
+      "path": "sdk/ontology/objects/Payslip.ts",
+      "sha256": "9cf3cf6eb1e476e23c1a0afdc22ff5c9bdf03c51b1333e21c89066c7aa287ace"
+    },
+    {
+      "path": "sdk/ontology/objects/TaxDeduction.ts",
+      "sha256": "5009f9a9d612da1b0336c16b73924a1fdf8860bb3bcdbaa8a2c652e422197a02"
+    },
+    {
+      "path": "sdk/ontology/queries.ts",
+      "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"
+    }
+  ]
+}

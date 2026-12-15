@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-4313
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.communitypayrollisco4313.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-4313")
+  (:iri-base "https://itonami.cloud/ns/community-payroll-isco-4313#")
+
+  (class :community-payroll-isco-4313/PayrollActor
+    (:extends [:kotoba/Resource])
+    (:implements [:community-payroll-isco-4313/DomainGovernedArtifact])
+    (:primary-key :community-payroll-isco-4313/entityId)
+    (:required [:community-payroll-isco-4313/entityId :community-payroll-isco-4313/runId :community-payroll-isco-4313/state :community-payroll-isco-4313/startedAt :community-payroll-isco-4313/completedAt :community-payroll-isco-4313/humanApprovalRequired])
+    (:invariant "An envelope's payload hash must match the blind_index of its contained ChinginDaicho; any mutation invalidates the envelope.")
+    (:meaning "Immutable envelope wrapping a ChinginDaicho with cryptographic provenance and blind-index hashing for privacy-preserving audit."))
+
+  (class :community-payroll-isco-4313/PayrollGovernor
+    (:extends [:kotoba/Resource])
+    (:implements [:community-payroll-isco-4313/DomainGovernedArtifact])
+    (:primary-key :community-payroll-isco-4313/entityId)
+    (:required [:community-payroll-isco-4313/entityId :community-payroll-isco-4313/policyVersion :community-payroll-isco-4313/decision :community-payroll-isco-4313/rationale :community-payroll-isco-4313/decidedAt])
+    (:invariant "A policy must define at least one approval threshold and one hold condition; contradictory rules are rejected at parse time.")
+    (:meaning "Declarative policy artifact constraining what the PayrollGovernor may approve, hold, or reject based on thresholds and rules."))
+
+  (class :community-payroll-isco-4313/ChinginDaicho
+    (:extends [:kotoba/Resource])
+    (:implements [:community-payroll-isco-4313/DomainGovernedArtifact])
+    (:primary-key :community-payroll-isco-4313/entityId)
+    (:required [:community-payroll-isco-4313/entityId :community-payroll-isco-4313/payeeId :community-payroll-isco-4313/period :community-payroll-isco-4313/grossAmount :community-payroll-isco-4313/netAmount :community-payroll-isco-4313/currency])
+    (:invariant "Entries are strictly append-only; no entry may be modified or deleted after creation, ensuring tamper-evident audit trail.")
+    (:meaning "Append-only audit ledger recording every state transition of a PayrollActor, including governor decisions and human-approval interrupts."))
+
+  (class :community-payroll-isco-4313/Payee
+    (:extends [:kotoba/Resource])
+    (:implements [:community-payroll-isco-4313/DomainGovernedArtifact])
+    (:primary-key :community-payroll-isco-4313/entityId)
+    (:required [:community-payroll-isco-4313/entityId :community-payroll-isco-4313/displayName :community-payroll-isco-4313/myNumber :community-payroll-isco-4313/socialInsuranceNumber :community-payroll-isco-4313/registeredAt :community-payroll-isco-4313/active])
+    (:invariant "A RatesTable for a given period must be immutable once that period's payroll run has been committed.")
+    (:meaning "Versioned table of tax and social insurance rates (monthly_2026) used by TaxDeduction calculations."))
+
+  (class :community-payroll-isco-4313/TaxDeduction
+    (:extends [:kotoba/Resource])
+    (:implements [:community-payroll-isco-4313/DomainGovernedArtifact])
+    (:primary-key :community-payroll-isco-4313/entityId)
+    (:required [:community-payroll-isco-4313/entityId :community-payroll-isco-4313/deductionType :community-payroll-isco-4313/amount :community-payroll-isco-4313/rate :community-payroll-isco-4313/appliedPeriod])
+    (:invariant "Any property marked sensitive must be encrypted at rest and redacted in all read paths unless explicitly authorized by the data owner.")
+    (:meaning "Access-control wrapper that enforces field-level encryption and redaction on sensitive properties like myNumber and socialInsuranceNumber."))
+
+  (class :community-payroll-isco-4313/Payslip
+    (:extends [:kotoba/Resource])
+    (:implements [:community-payroll-isco-4313/DomainGovernedArtifact])
+    (:primary-key :community-payroll-isco-4313/entityId)
+    (:required [:community-payroll-isco-4313/entityId :community-payroll-isco-4313/payeeId :community-payroll-isco-4313/period :community-payroll-isco-4313/generatedAt :community-payroll-isco-4313/deliveryMethod])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A generated payslip document summarizing a payee's wage, deductions, and net pay for a given period."))
+
+  (relation :community-payroll-isco-4313/payeeWageLedgerEntries
+    (:from :community-payroll-isco-4313/Payee)
+    (:to :community-payroll-isco-4313/ChinginDaicho)
+    (:foreign-key :community-payroll-isco-4313/entityId))
+
+  (relation :community-payroll-isco-4313/wageLedgerDeductions
+    (:from :community-payroll-isco-4313/ChinginDaicho)
+    (:to :community-payroll-isco-4313/TaxDeduction)
+    (:foreign-key :community-payroll-isco-4313/entityId))
+
+  (relation :community-payroll-isco-4313/payeePayslips
+    (:from :community-payroll-isco-4313/Payee)
+    (:to :community-payroll-isco-4313/Payslip)
+    (:foreign-key :community-payroll-isco-4313/entityId))
+
+  (relation :community-payroll-isco-4313/governorDecisions
+    (:from :community-payroll-isco-4313/PayrollGovernor)
+    (:to :community-payroll-isco-4313/PayrollActor)
+    (:foreign-key :community-payroll-isco-4313/entityId))
+
+  (relation :community-payroll-isco-4313/actorLedgerEntries
+    (:from :community-payroll-isco-4313/PayrollActor)
+    (:to :community-payroll-isco-4313/ChinginDaicho)
+    (:foreign-key :community-payroll-isco-4313/entityId))
+
+  (action :community-payroll-isco-4313/initiate-payroll-run
+    (:target :community-payroll-isco-4313/PayrollActor)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new PayrollActor instance and transitions it to the intake state, beginning the payroll pipeline for a given period."))
+
+  (action :community-payroll-isco-4313/approve-governor-decision
+    (:target :community-payroll-isco-4313/PayrollGovernor)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Records a human-approval interrupt resolution, setting the governor decision to approve and allowing the actor to proceed to commit."))
+
+  (action :community-payroll-isco-4313/generate-payslip
+    (:target :community-payroll-isco-4313/Payslip)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Generates a new Payslip artifact for a payee based on their ChinginDaicho ledger entries and associated TaxDeduction records."))
+
+  (action :community-payroll-isco-4313/register-payee
+    (:target :community-payroll-isco-4313/Payee)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Registers a new payee (shiwake) in the payroll system with their My Number and social insurance details."))
+
+  (action :community-payroll-isco-4313/apply-tax-deduction
+    (:target :community-payroll-isco-4313/TaxDeduction)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new TaxDeduction record and applies it to the corresponding ChinginDaicho, recalculating the net amount."))
+
+)
