@@ -1,7 +1,12 @@
 import {
+  type InterfaceType,
+  type ObjectType,
+  OntologyEntityTypeEnum,
   defineCreateObjectAction,
   defineLink,
   defineObject,
+  importOntologyEntity,
+  importSharedPropertyType,
 } from "@osdk/maker";
 
 const str = () => ({ type: "string" as const });
@@ -29,288 +34,327 @@ const reqChoice = (values: readonly string[]) => ({
   allowedValues: oneOf(values),
 });
 
-// Governance shell: west-manifest gov/DomainGovernedArtifact from ./governance-core.mts (codex:awai-network-oac-wave4),
-// instead of a per-repository copy.
-import {
-  domainGovernedArtifact,
-  governedInterfaceMapping,
-  sptEgressPermitted,
-  sptExecutionMode,
-  sptGovernanceStatus,
-  sptValidationDigest,
-} from "./governance-core.mts";
+// Canonical SharedPropertyTypes imported from com-junkawasaki/west-manifest governance-core (zero local duplication)
+export const sptValidationDigest = importSharedPropertyType({
+  apiName: "validationDigest",
+  packageName: "gov",
+  typeHint: "string",
+});
+export const sptExecutionMode = importSharedPropertyType({
+  apiName: "executionMode",
+  packageName: "gov",
+  typeHint: "string",
+});
+export const sptEgressPermitted = importSharedPropertyType({
+  apiName: "egressPermitted",
+  packageName: "gov",
+  typeHint: "boolean",
+});
+export const sptGovernanceStatus = importSharedPropertyType({
+  apiName: "governanceStatus",
+  packageName: "gov",
+  typeHint: "string",
+});
 
-export { domainGovernedArtifact, sptEgressPermitted, sptExecutionMode, sptGovernanceStatus, sptValidationDigest };
+// Canonical InterfaceType imported from west-manifest.governance-core
+export const extDomainGovernedArtifact = {
+  __type: OntologyEntityTypeEnum.INTERFACE_TYPE,
+  apiName: "gov.DomainGovernedArtifact",
+  displayMetadata: {
+    displayName: "DomainGovernedArtifact",
+    description: "Canonical governed artifact interface imported from west-manifest governance-core.",
+  },
+  status: { type: "active" as const },
+  extendsInterfaces: [],
+  links: [],
+  propertiesV2: {
+    "gov.validationDigest": { required: true, sharedPropertyType: sptValidationDigest },
+    "gov.executionMode": { required: true, sharedPropertyType: sptExecutionMode },
+    "gov.egressPermitted": { required: true, sharedPropertyType: sptEgressPermitted },
+    "gov.governanceStatus": { required: true, sharedPropertyType: sptGovernanceStatus },
+  },
+  propertiesV3: {
+    "gov.validationDigest": { required: true, sharedPropertyType: sptValidationDigest },
+    "gov.executionMode": { required: true, sharedPropertyType: sptExecutionMode },
+    "gov.egressPermitted": { required: true, sharedPropertyType: sptEgressPermitted },
+    "gov.governanceStatus": { required: true, sharedPropertyType: sptGovernanceStatus },
+  },
+} as const;
+importOntologyEntity(extDomainGovernedArtifact as unknown as Parameters<typeof importOntologyEntity>[0]);
 
-const interfaceMapping = governedInterfaceMapping;
+// Canonical parent ObjectTypes imported for cross-ontology defineLink
+export const extRepositoryAnchor = {
+  __type: OntologyEntityTypeEnum.OBJECT_TYPE,
+  apiName: "gov.RepositoryAnchor",
+  displayName: "Repository Anchor",
+  pluralDisplayName: "Repository Anchors",
+  primaryKeyPropertyApiName: "repoId",
+  titlePropertyApiName: "repoId",
+  properties: [
+    { apiName: "repoId", type: "string", displayName: "Repository ID" },
+    { apiName: "org", type: "string", displayName: "Owned Organization" },
+    { apiName: "verificationState", type: "string", displayName: "Verification State" },
+  ],
+} as const;
+importOntologyEntity(extRepositoryAnchor as unknown as Parameters<typeof importOntologyEntity>[0]);
 
-export const objPayrollActor = defineObject({
-  apiName: "PayrollActor",
-  displayName: "Payroll Actor",
-  pluralDisplayName: "Payroll Actors",
-  description: "The langgraph StateGraph actor that orchestrates the payroll pipeline (intake → advise → govern → decide → commit/hold) for a community payroll run.",
-  primaryKeyPropertyApiName: "entityId",
-  titlePropertyApiName: "entityId",
+export const extCanonicalParent = {
+  __type: OntologyEntityTypeEnum.OBJECT_TYPE,
+  apiName: "oac.BunruiTaikeiScheme",
+  displayName: "Bunrui Taikei Scheme",
+  pluralDisplayName: "Bunrui Taikei Schemes",
+  primaryKeyPropertyApiName: "schemeId",
+  titlePropertyApiName: "schemeId",
+  properties: [
+    { apiName: "schemeId", type: "string", displayName: "Canonical Parent ID" },
+    { apiName: "canonicalCode", type: "string", displayName: "Canonical Code" },
+  ],
+} as const;
+importOntologyEntity(extCanonicalParent as unknown as Parameters<typeof importOntologyEntity>[0]);
+
+const interfaceMapping = [
+  {
+    implements: extDomainGovernedArtifact as unknown as InterfaceType,
+    propertyMapping: [
+      { interfaceProperty: "gov.validationDigest", mapsTo: "validationDigest" },
+      { interfaceProperty: "gov.executionMode", mapsTo: "executionMode" },
+      { interfaceProperty: "gov.egressPermitted", mapsTo: "egressPermitted" },
+      { interfaceProperty: "gov.governanceStatus", mapsTo: "governanceStatus" },
+    ],
+  },
+];
+
+export const objIsco4313SchemeEntry = defineObject({
+  apiName: "Isco4313SchemeEntry",
+  displayName: "ISCO-4313 Scheme Entry",
+  pluralDisplayName: "ISCO-4313 Scheme Entrys",
+  description: "Confirmed canonical scheme entry aligned to oac.BunruiTaikeiScheme (ISCO-4313).",
+  primaryKeyPropertyApiName: "schemeEntryId",
+  titlePropertyApiName: "schemeEntryId",
   implementsInterfaces: interfaceMapping,
   properties: {
-    entityId: str(),
-    runId: str(),
-    state: str(),
-    startedAt: ts(),
-    completedAt: ts(),
-    humanApprovalRequired: bool(),
-    validationDigest: str(),
-    executionMode: str(),
-    egressPermitted: bool(),
-    governanceStatus: str(),
+    schemeEntryId: str(),
+    schemeCode: str(),
+    canonicalParentScheme: str(),
+    codebookDigest: str(),
+    revisionLabel: str(),
+    repositoryAnchorId: str(),
+    canonicalTargetId: str(),
+    ontologyVerificationState: str(),
+    validationDigest: { type: "string" as const, sharedPropertyType: sptValidationDigest },
+    executionMode: { type: "string" as const, sharedPropertyType: sptExecutionMode },
+    egressPermitted: { type: "boolean" as const, sharedPropertyType: sptEgressPermitted },
+    governanceStatus: { type: "string" as const, sharedPropertyType: sptGovernanceStatus },
     createdAt: ts(),
     updatedAt: ts(),
   },
 });
 
-export const objPayrollGovernor = defineObject({
-  apiName: "PayrollGovernor",
-  displayName: "Payroll Governor",
-  pluralDisplayName: "Payroll Governors",
-  description: "The governance layer that validates, constrains, and approves payroll decisions before they are committed to the ledger.",
-  primaryKeyPropertyApiName: "entityId",
-  titlePropertyApiName: "entityId",
+export const objIsco4313ConceptNode = defineObject({
+  apiName: "Isco4313ConceptNode",
+  displayName: "ISCO-4313 Concept Node",
+  pluralDisplayName: "ISCO-4313 Concept Nodes",
+  description: "Deterministic classification node implementing oac.ShokugyoGyoseiBunrui.",
+  primaryKeyPropertyApiName: "conceptNodeId",
+  titlePropertyApiName: "conceptNodeId",
   implementsInterfaces: interfaceMapping,
   properties: {
-    entityId: str(),
-    policyVersion: str(),
-    decision: str(),
-    rationale: str(),
-    decidedAt: ts(),
-    validationDigest: str(),
-    executionMode: str(),
-    egressPermitted: bool(),
-    governanceStatus: str(),
+    conceptNodeId: str(),
+    classificationCode: str(),
+    canonicalLabel: str(),
+    hierarchyDepth: int(),
+    parentConceptCode: str(),
+    schemeEntryId: str(),
+    repositoryAnchorId: str(),
+    canonicalTargetId: str(),
+    ontologyVerificationState: str(),
+    validationDigest: { type: "string" as const, sharedPropertyType: sptValidationDigest },
+    executionMode: { type: "string" as const, sharedPropertyType: sptExecutionMode },
+    egressPermitted: { type: "boolean" as const, sharedPropertyType: sptEgressPermitted },
+    governanceStatus: { type: "string" as const, sharedPropertyType: sptGovernanceStatus },
     createdAt: ts(),
     updatedAt: ts(),
   },
 });
 
-export const objChinginDaicho = defineObject({
-  apiName: "ChinginDaicho",
-  displayName: "Chingin Daicho (Wage Ledger Entry)",
-  pluralDisplayName: "Chingin Daicho (Wage Ledger Entry)s",
-  description: "A single wage ledger entry recording the gross pay (chingin) for a payee in a given period, including deductions and net amount.",
-  primaryKeyPropertyApiName: "entityId",
-  titlePropertyApiName: "entityId",
+export const objIsco4313CrosswalkEdge = defineObject({
+  apiName: "Isco4313CrosswalkEdge",
+  displayName: "ISCO-4313 Crosswalk Edge",
+  pluralDisplayName: "ISCO-4313 Crosswalk Edges",
+  description: "Deterministic typed crosswalk link connecting ISCO-4313 concepts to external registries.",
+  primaryKeyPropertyApiName: "crosswalkEdgeId",
+  titlePropertyApiName: "crosswalkEdgeId",
   implementsInterfaces: interfaceMapping,
   properties: {
-    entityId: str(),
-    payeeId: str(),
-    period: str(),
-    grossAmount: dbl(),
-    netAmount: dbl(),
-    currency: str(),
-    validationDigest: str(),
-    executionMode: str(),
-    egressPermitted: bool(),
-    governanceStatus: str(),
+    crosswalkEdgeId: str(),
+    targetSchemeCode: str(),
+    targetConceptCode: str(),
+    mappingRelation: str(),
+    conceptNodeId: str(),
+    repositoryAnchorId: str(),
+    canonicalTargetId: str(),
+    ontologyVerificationState: str(),
+    validationDigest: { type: "string" as const, sharedPropertyType: sptValidationDigest },
+    executionMode: { type: "string" as const, sharedPropertyType: sptExecutionMode },
+    egressPermitted: { type: "boolean" as const, sharedPropertyType: sptEgressPermitted },
+    governanceStatus: { type: "string" as const, sharedPropertyType: sptGovernanceStatus },
     createdAt: ts(),
     updatedAt: ts(),
   },
 });
 
-export const objPayee = defineObject({
-  apiName: "Payee",
-  displayName: "Payee (Shiwake)",
-  pluralDisplayName: "Payee (Shiwake)s",
-  description: "An individual receiving wages from the community payroll service, with associated tax and social insurance registration.",
-  primaryKeyPropertyApiName: "entityId",
-  titlePropertyApiName: "entityId",
+export const objIsco4313Receipt = defineObject({
+  apiName: "Isco4313Receipt",
+  displayName: "ISCO-4313 Yataverse Receipt",
+  pluralDisplayName: "ISCO-4313 Yataverse Receipts",
+  description: "Content-addressed CARv2 / B2 persistence receipt for ISCO-4313.",
+  primaryKeyPropertyApiName: "receiptId",
+  titlePropertyApiName: "receiptId",
   implementsInterfaces: interfaceMapping,
   properties: {
-    entityId: str(),
-    displayName: str(),
-    myNumber: str(),
-    socialInsuranceNumber: str(),
-    registeredAt: ts(),
-    active: bool(),
-    validationDigest: str(),
-    executionMode: str(),
-    egressPermitted: bool(),
-    governanceStatus: str(),
+    receiptId: str(),
+    rootCid: str(),
+    storageBackend: str(),
+    verifiedAt: ts(),
+    schemeEntryId: str(),
+    repositoryAnchorId: str(),
+    canonicalTargetId: str(),
+    ontologyVerificationState: str(),
+    validationDigest: { type: "string" as const, sharedPropertyType: sptValidationDigest },
+    executionMode: { type: "string" as const, sharedPropertyType: sptExecutionMode },
+    egressPermitted: { type: "boolean" as const, sharedPropertyType: sptEgressPermitted },
+    governanceStatus: { type: "string" as const, sharedPropertyType: sptGovernanceStatus },
     createdAt: ts(),
     updatedAt: ts(),
   },
 });
 
-export const objTaxDeduction = defineObject({
-  apiName: "TaxDeduction",
-  displayName: "Tax Deduction (Juminzei / Shakai Hoken)",
-  pluralDisplayName: "Tax Deduction (Juminzei / Shakai Hoken)s",
-  description: "A tax or social insurance deduction record applied to a payee's gross wage, covering income tax (juminzei) and social insurance (shakai hoken) components.",
-  primaryKeyPropertyApiName: "entityId",
-  titlePropertyApiName: "entityId",
-  implementsInterfaces: interfaceMapping,
-  properties: {
-    entityId: str(),
-    deductionType: str(),
-    amount: dbl(),
-    rate: dbl(),
-    appliedPeriod: str(),
-    validationDigest: str(),
-    executionMode: str(),
-    egressPermitted: bool(),
-    governanceStatus: str(),
-    createdAt: ts(),
-    updatedAt: ts(),
-  },
-});
-
-export const objPayslip = defineObject({
-  apiName: "Payslip",
-  displayName: "Payslip (Gensen)",
-  pluralDisplayName: "Payslip (Gensen)s",
-  description: "A generated payslip document summarizing a payee's wage, deductions, and net pay for a given period.",
-  primaryKeyPropertyApiName: "entityId",
-  titlePropertyApiName: "entityId",
-  implementsInterfaces: interfaceMapping,
-  properties: {
-    entityId: str(),
-    payeeId: str(),
-    period: str(),
-    generatedAt: ts(),
-    deliveryMethod: str(),
-    validationDigest: str(),
-    executionMode: str(),
-    egressPermitted: bool(),
-    governanceStatus: str(),
-    createdAt: ts(),
-    updatedAt: ts(),
-  },
-});
-
-export const linkPayeeWageLedgerEntries = defineLink({
-  apiName: "payeeWageLedgerEntries",
+export const linkSchemeToConceptNodes = defineLink({
+  apiName: "schemeToConceptNodes",
   one: {
-    object: objPayee,
+    object: objIsco4313SchemeEntry,
     metadata: {
-      apiName: "wageLedgerEntries",
-      displayName: "wageLedgerEntries",
-      pluralDisplayName: "wageLedgerEntries",
+      apiName: "conceptNodes",
+      displayName: "conceptNodes",
+      pluralDisplayName: "conceptNodes",
       visibility: "NORMAL",
     },
   },
   toMany: {
-    object: objChinginDaicho,
+    object: objIsco4313ConceptNode,
     metadata: {
-      apiName: "payee",
-      displayName: "payee",
-      pluralDisplayName: "payee",
+      apiName: "schemeEntry",
+      displayName: "schemeEntry",
+      pluralDisplayName: "schemeEntry",
       visibility: "NORMAL",
     },
   },
-  manyForeignKeyProperty: "entityId",
+  manyForeignKeyProperty: "schemeEntryId",
 });
 
-export const linkWageLedgerDeductions = defineLink({
-  apiName: "wageLedgerDeductions",
+export const linkConceptToCrosswalkEdges = defineLink({
+  apiName: "conceptToCrosswalkEdges",
   one: {
-    object: objChinginDaicho,
+    object: objIsco4313ConceptNode,
     metadata: {
-      apiName: "deductions",
-      displayName: "deductions",
-      pluralDisplayName: "deductions",
+      apiName: "crosswalkEdges",
+      displayName: "crosswalkEdges",
+      pluralDisplayName: "crosswalkEdges",
       visibility: "NORMAL",
     },
   },
   toMany: {
-    object: objTaxDeduction,
+    object: objIsco4313CrosswalkEdge,
     metadata: {
-      apiName: "wageLedgerEntry",
-      displayName: "wageLedgerEntry",
-      pluralDisplayName: "wageLedgerEntry",
+      apiName: "sourceConcept",
+      displayName: "sourceConcept",
+      pluralDisplayName: "sourceConcept",
       visibility: "NORMAL",
     },
   },
-  manyForeignKeyProperty: "entityId",
+  manyForeignKeyProperty: "conceptNodeId",
 });
 
-export const linkPayeePayslips = defineLink({
-  apiName: "payeePayslips",
+export const linkSchemeToReceipts = defineLink({
+  apiName: "schemeToReceipts",
   one: {
-    object: objPayee,
+    object: objIsco4313SchemeEntry,
     metadata: {
-      apiName: "payslips",
-      displayName: "payslips",
-      pluralDisplayName: "payslips",
+      apiName: "persistenceReceipts",
+      displayName: "persistenceReceipts",
+      pluralDisplayName: "persistenceReceipts",
       visibility: "NORMAL",
     },
   },
   toMany: {
-    object: objPayslip,
+    object: objIsco4313Receipt,
     metadata: {
-      apiName: "payee",
-      displayName: "payee",
-      pluralDisplayName: "payee",
+      apiName: "schemeEntry",
+      displayName: "schemeEntry",
+      pluralDisplayName: "schemeEntry",
       visibility: "NORMAL",
     },
   },
-  manyForeignKeyProperty: "entityId",
+  manyForeignKeyProperty: "schemeEntryId",
 });
 
-export const linkGovernorDecisions = defineLink({
-  apiName: "governorDecisions",
+export const linkToRepositoryAnchor = defineLink({
+  apiName: "isco4313ToRepositoryAnchor",
   one: {
-    object: objPayrollGovernor,
+    object: extRepositoryAnchor as unknown as ObjectType,
     metadata: {
-      apiName: "governedActors",
-      displayName: "governedActors",
-      pluralDisplayName: "governedActors",
+      apiName: "isco4313GovernedRecords",
+      displayName: "isco4313GovernedRecords",
+      pluralDisplayName: "isco4313GovernedRecords",
       visibility: "NORMAL",
     },
   },
   toMany: {
-    object: objPayrollActor,
+    object: objIsco4313SchemeEntry,
     metadata: {
-      apiName: "governingGovernor",
-      displayName: "governingGovernor",
-      pluralDisplayName: "governingGovernor",
+      apiName: "repositoryAnchor",
+      displayName: "repositoryAnchor",
+      pluralDisplayName: "repositoryAnchor",
       visibility: "NORMAL",
     },
   },
-  manyForeignKeyProperty: "entityId",
+  manyForeignKeyProperty: "repositoryAnchorId",
 });
 
-export const linkActorLedgerEntries = defineLink({
-  apiName: "actorLedgerEntries",
+export const linkToCanonicalParent = defineLink({
+  apiName: "isco4313ToCanonicalParent",
   one: {
-    object: objPayrollActor,
+    object: extCanonicalParent as unknown as ObjectType,
     metadata: {
-      apiName: "producedLedgerEntries",
-      displayName: "producedLedgerEntries",
-      pluralDisplayName: "producedLedgerEntries",
+      apiName: "isco4313SchemeItems",
+      displayName: "isco4313SchemeItems",
+      pluralDisplayName: "isco4313SchemeItems",
       visibility: "NORMAL",
     },
   },
   toMany: {
-    object: objChinginDaicho,
+    object: objIsco4313SchemeEntry,
     metadata: {
-      apiName: "producingActor",
-      displayName: "producingActor",
-      pluralDisplayName: "producingActor",
+      apiName: "canonicalScheme",
+      displayName: "canonicalScheme",
+      pluralDisplayName: "canonicalScheme",
       visibility: "NORMAL",
     },
   },
-  manyForeignKeyProperty: "entityId",
+  manyForeignKeyProperty: "canonicalTargetId",
 });
 
-export const actionInitiatePayrollRun = defineCreateObjectAction({
-  objectType: objPayrollActor,
-  apiName: "initiate-payroll-run",
-  displayName: "Initiate Payroll Run",
-  description: "Creates a new PayrollActor instance and transitions it to the intake state, beginning the payroll pipeline for a given period.",
+export const actionConfirmTaxonomyScheme = defineCreateObjectAction({
+  objectType: objIsco4313SchemeEntry,
+  apiName: "confirm-taxonomy-scheme",
+  displayName: "Confirm Taxonomy Scheme",
+  description: "Confirm ISCO-4313 scheme linkage to itonami .kotoba with VALIDATE_ONLY dry-run.",
   status: "active",
   parameterConfiguration: {
-    entityId: reqStr(),
-    runId: reqStr(),
-    state: reqStr(),
-    startedAt: reqTs(),
+    schemeEntryId: reqStr(),
+    schemeCode: reqStr(),
+    canonicalParentScheme: reqStr(),
+    codebookDigest: reqStr(),
     egressPermitted: reqBool(),
     executionMode: reqChoice(["VALIDATE_ONLY", "VALIDATE_AND_EXECUTE"]),
     validationDigest: reqStr(),
@@ -319,17 +363,17 @@ export const actionInitiatePayrollRun = defineCreateObjectAction({
   },
 });
 
-export const actionApproveGovernorDecision = defineCreateObjectAction({
-  objectType: objPayrollGovernor,
-  apiName: "approve-governor-decision",
-  displayName: "Approve Governor Decision",
-  description: "Records a human-approval interrupt resolution, setting the governor decision to approve and allowing the actor to proceed to commit.",
+export const actionRegisterConceptNode = defineCreateObjectAction({
+  objectType: objIsco4313ConceptNode,
+  apiName: "register-concept-node",
+  displayName: "Register Concept Node",
+  description: "Deterministically register a ISCO-4313 concept node from the official codebook.",
   status: "active",
   parameterConfiguration: {
-    entityId: reqStr(),
-    policyVersion: reqStr(),
-    decision: reqStr(),
-    rationale: reqStr(),
+    conceptNodeId: reqStr(),
+    classificationCode: reqStr(),
+    canonicalLabel: reqStr(),
+    hierarchyDepth: reqInt(),
     egressPermitted: reqBool(),
     executionMode: reqChoice(["VALIDATE_ONLY", "VALIDATE_AND_EXECUTE"]),
     validationDigest: reqStr(),
@@ -338,55 +382,17 @@ export const actionApproveGovernorDecision = defineCreateObjectAction({
   },
 });
 
-export const actionGeneratePayslip = defineCreateObjectAction({
-  objectType: objPayslip,
-  apiName: "generate-payslip",
-  displayName: "Generate Payslip",
-  description: "Generates a new Payslip artifact for a payee based on their ChinginDaicho ledger entries and associated TaxDeduction records.",
+export const actionRecordCrosswalkEdge = defineCreateObjectAction({
+  objectType: objIsco4313CrosswalkEdge,
+  apiName: "record-crosswalk-edge",
+  displayName: "Record Crosswalk Edge",
+  description: "Record a verified crosswalk edge from ISCO-4313.",
   status: "active",
   parameterConfiguration: {
-    entityId: reqStr(),
-    payeeId: reqStr(),
-    period: reqStr(),
-    generatedAt: reqTs(),
-    egressPermitted: reqBool(),
-    executionMode: reqChoice(["VALIDATE_ONLY", "VALIDATE_AND_EXECUTE"]),
-    validationDigest: reqStr(),
-    governanceStatus: reqChoice(["admitted", "passed", "recorded", "blocked"]),
-    createdAt: reqTs(),
-  },
-});
-
-export const actionRegisterPayee = defineCreateObjectAction({
-  objectType: objPayee,
-  apiName: "register-payee",
-  displayName: "Register Payee",
-  description: "Registers a new payee (shiwake) in the payroll system with their My Number and social insurance details.",
-  status: "active",
-  parameterConfiguration: {
-    entityId: reqStr(),
-    displayName: reqStr(),
-    myNumber: reqStr(),
-    socialInsuranceNumber: reqStr(),
-    egressPermitted: reqBool(),
-    executionMode: reqChoice(["VALIDATE_ONLY", "VALIDATE_AND_EXECUTE"]),
-    validationDigest: reqStr(),
-    governanceStatus: reqChoice(["admitted", "passed", "recorded", "blocked"]),
-    createdAt: reqTs(),
-  },
-});
-
-export const actionApplyTaxDeduction = defineCreateObjectAction({
-  objectType: objTaxDeduction,
-  apiName: "apply-tax-deduction",
-  displayName: "Apply Tax Deduction",
-  description: "Creates a new TaxDeduction record and applies it to the corresponding ChinginDaicho, recalculating the net amount.",
-  status: "active",
-  parameterConfiguration: {
-    entityId: reqStr(),
-    deductionType: reqStr(),
-    amount: reqDbl(),
-    rate: reqDbl(),
+    crosswalkEdgeId: reqStr(),
+    targetSchemeCode: reqStr(),
+    targetConceptCode: reqStr(),
+    mappingRelation: reqStr(),
     egressPermitted: reqBool(),
     executionMode: reqChoice(["VALIDATE_ONLY", "VALIDATE_AND_EXECUTE"]),
     validationDigest: reqStr(),

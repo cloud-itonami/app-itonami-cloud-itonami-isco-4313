@@ -1,9 +1,7 @@
 import type { PropertyDef as $PropertyDef } from '@osdk/client';
 import { $osdkMetadata } from '../../OntologyMetadata.js';
 import type { $ExpectedClientVersion } from '../../OntologyMetadata.js';
-import type { Payee } from './Payee.js';
-import type { TaxDeduction } from './TaxDeduction.js';
-import type { PayrollActor } from './PayrollActor.js';
+import type { Isco4313SchemeEntry } from './Isco4313SchemeEntry.js';
 import type {
   PropertyKeys as $PropertyKeys,
   ObjectTypeDefinition as $ObjectTypeDefinition,
@@ -17,28 +15,34 @@ import type {
   SingleLinkAccessor as $SingleLinkAccessor,
 } from '@osdk/client';
 
-export namespace ChinginDaicho {
+export namespace Isco4313Receipt {
   export type PropertyKeys =
+    | 'canonicalTargetId'
     | 'createdAt'
-    | 'currency'
     | 'egressPermitted'
-    | 'entityId'
     | 'executionMode'
     | 'governanceStatus'
-    | 'grossAmount'
-    | 'netAmount'
-    | 'payeeId'
-    | 'period'
+    | 'ontologyVerificationState'
+    | 'receiptId'
+    | 'repositoryAnchorId'
+    | 'rootCid'
+    | 'schemeEntryId'
+    | 'storageBackend'
     | 'updatedAt'
-    | 'validationDigest';
+    | 'validationDigest'
+    | 'verifiedAt';
 
   export interface Links {
-    readonly deductions: TaxDeduction.ObjectSet;
-    readonly payee: $SingleLinkAccessor<Payee>;
-    readonly producingActor: $SingleLinkAccessor<PayrollActor>;
+    readonly schemeEntry: $SingleLinkAccessor<Isco4313SchemeEntry>;
   }
 
   export interface Props {
+    /**
+     *   property status: active
+     *
+     *   display name: 'CanonicalTargetId'
+     */
+    readonly canonicalTargetId: $PropType['string'] | undefined;
     /**
      *   property status: active
      *
@@ -48,21 +52,9 @@ export namespace ChinginDaicho {
     /**
      *   property status: active
      *
-     *   display name: 'Currency'
-     */
-    readonly currency: $PropType['string'] | undefined;
-    /**
-     *   property status: active
-     *
      *   display name: 'EgressPermitted'
      */
     readonly egressPermitted: $PropType['boolean'] | undefined;
-    /**
-     *   property status: active
-     *
-     *   display name: 'EntityId'
-     */
-    readonly entityId: $PropType['string'];
     /**
      *   property status: active
      *
@@ -78,27 +70,39 @@ export namespace ChinginDaicho {
     /**
      *   property status: active
      *
-     *   display name: 'GrossAmount'
+     *   display name: 'OntologyVerificationState'
      */
-    readonly grossAmount: $PropType['double'] | undefined;
+    readonly ontologyVerificationState: $PropType['string'] | undefined;
     /**
      *   property status: active
      *
-     *   display name: 'NetAmount'
+     *   display name: 'ReceiptId'
      */
-    readonly netAmount: $PropType['double'] | undefined;
+    readonly receiptId: $PropType['string'];
     /**
      *   property status: active
      *
-     *   display name: 'PayeeId'
+     *   display name: 'RepositoryAnchorId'
      */
-    readonly payeeId: $PropType['string'] | undefined;
+    readonly repositoryAnchorId: $PropType['string'] | undefined;
     /**
      *   property status: active
      *
-     *   display name: 'Period'
+     *   display name: 'RootCid'
      */
-    readonly period: $PropType['string'] | undefined;
+    readonly rootCid: $PropType['string'] | undefined;
+    /**
+     *   property status: active
+     *
+     *   display name: 'SchemeEntryId'
+     */
+    readonly schemeEntryId: $PropType['string'] | undefined;
+    /**
+     *   property status: active
+     *
+     *   display name: 'StorageBackend'
+     */
+    readonly storageBackend: $PropType['string'] | undefined;
     /**
      *   property status: active
      *
@@ -111,38 +115,44 @@ export namespace ChinginDaicho {
      *   display name: 'ValidationDigest'
      */
     readonly validationDigest: $PropType['string'] | undefined;
+    /**
+     *   property status: active
+     *
+     *   display name: 'VerifiedAt'
+     */
+    readonly verifiedAt: $PropType['timestamp'] | undefined;
   }
   export type StrictProps = Props;
 
-  export interface ObjectSet extends $ObjectSet<ChinginDaicho, ChinginDaicho.ObjectSet> {}
+  export interface ObjectSet extends $ObjectSet<Isco4313Receipt, Isco4313Receipt.ObjectSet> {}
 
   export type OsdkInstance<
     OPTIONS extends never | '$rid' = never,
-    K extends keyof ChinginDaicho.Props = keyof ChinginDaicho.Props,
-  > = $Osdk.Instance<ChinginDaicho, OPTIONS, K>;
+    K extends keyof Isco4313Receipt.Props = keyof Isco4313Receipt.Props,
+  > = $Osdk.Instance<Isco4313Receipt, OPTIONS, K>;
 
   /** @deprecated use OsdkInstance */
   export type OsdkObject<
     OPTIONS extends never | '$rid' = never,
-    K extends keyof ChinginDaicho.Props = keyof ChinginDaicho.Props,
+    K extends keyof Isco4313Receipt.Props = keyof Isco4313Receipt.Props,
   > = OsdkInstance<OPTIONS, K>;
 }
 
-export interface ChinginDaicho extends $ObjectTypeDefinition {
+export interface Isco4313Receipt extends $ObjectTypeDefinition {
   osdkMetadata: typeof $osdkMetadata;
   type: 'object';
-  apiName: 'ChinginDaicho';
-  primaryKeyApiName: 'entityId';
+  apiName: 'Isco4313Receipt';
+  primaryKeyApiName: 'receiptId';
   primaryKeyType: 'string';
   __DefinitionMetadata?: {
-    objectSet: ChinginDaicho.ObjectSet;
-    props: ChinginDaicho.Props;
-    linksType: ChinginDaicho.Links;
-    strictProps: ChinginDaicho.StrictProps;
-    requiredProps: 'entityId';
-    apiName: 'ChinginDaicho';
-    description: 'A single wage ledger entry recording the gross pay (chingin) for a payee in a given period, including deductions and net amount.';
-    displayName: 'Chingin Daicho (Wage Ledger Entry)';
+    objectSet: Isco4313Receipt.ObjectSet;
+    props: Isco4313Receipt.Props;
+    linksType: Isco4313Receipt.Links;
+    strictProps: Isco4313Receipt.StrictProps;
+    requiredProps: 'receiptId';
+    apiName: 'Isco4313Receipt';
+    description: 'Content-addressed CARv2 / B2 persistence receipt for ISCO-4313.';
+    displayName: 'ISCO-4313 Yataverse Receipt';
     icon: {
       type: 'blueprint';
       color: '#2D72D2';
@@ -150,20 +160,24 @@ export interface ChinginDaicho extends $ObjectTypeDefinition {
     };
     implements: [];
     interfaceMap: {
-      DomainGovernedArtifact: {};
+      'gov.DomainGovernedArtifact': {};
     };
     inverseInterfaceMap: {
-      DomainGovernedArtifact: {};
+      'gov.DomainGovernedArtifact': {};
     };
     links: {
-      deductions: $ObjectMetadata.Link<TaxDeduction, true>;
-      payee: $ObjectMetadata.Link<Payee, false>;
-      producingActor: $ObjectMetadata.Link<PayrollActor, false>;
+      schemeEntry: $ObjectMetadata.Link<Isco4313SchemeEntry, false>;
     };
     pluralDisplayName: '';
-    primaryKeyApiName: 'entityId';
+    primaryKeyApiName: 'receiptId';
     primaryKeyType: 'string';
     properties: {
+      /**
+       *   property status: active
+       *
+       *   display name: 'CanonicalTargetId'
+       */
+      canonicalTargetId: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   property status: active
        *
@@ -173,21 +187,9 @@ export interface ChinginDaicho extends $ObjectTypeDefinition {
       /**
        *   property status: active
        *
-       *   display name: 'Currency'
-       */
-      currency: $PropertyDef<'string', 'nullable', 'single'>;
-      /**
-       *   property status: active
-       *
        *   display name: 'EgressPermitted'
        */
       egressPermitted: $PropertyDef<'boolean', 'nullable', 'single'>;
-      /**
-       *   property status: active
-       *
-       *   display name: 'EntityId'
-       */
-      entityId: $PropertyDef<'string', 'non-nullable', 'single'>;
       /**
        *   property status: active
        *
@@ -203,27 +205,39 @@ export interface ChinginDaicho extends $ObjectTypeDefinition {
       /**
        *   property status: active
        *
-       *   display name: 'GrossAmount'
+       *   display name: 'OntologyVerificationState'
        */
-      grossAmount: $PropertyDef<'double', 'nullable', 'single'>;
+      ontologyVerificationState: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   property status: active
        *
-       *   display name: 'NetAmount'
+       *   display name: 'ReceiptId'
        */
-      netAmount: $PropertyDef<'double', 'nullable', 'single'>;
+      receiptId: $PropertyDef<'string', 'non-nullable', 'single'>;
       /**
        *   property status: active
        *
-       *   display name: 'PayeeId'
+       *   display name: 'RepositoryAnchorId'
        */
-      payeeId: $PropertyDef<'string', 'nullable', 'single'>;
+      repositoryAnchorId: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   property status: active
        *
-       *   display name: 'Period'
+       *   display name: 'RootCid'
        */
-      period: $PropertyDef<'string', 'nullable', 'single'>;
+      rootCid: $PropertyDef<'string', 'nullable', 'single'>;
+      /**
+       *   property status: active
+       *
+       *   display name: 'SchemeEntryId'
+       */
+      schemeEntryId: $PropertyDef<'string', 'nullable', 'single'>;
+      /**
+       *   property status: active
+       *
+       *   display name: 'StorageBackend'
+       */
+      storageBackend: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   property status: active
        *
@@ -236,22 +250,28 @@ export interface ChinginDaicho extends $ObjectTypeDefinition {
        *   display name: 'ValidationDigest'
        */
       validationDigest: $PropertyDef<'string', 'nullable', 'single'>;
+      /**
+       *   property status: active
+       *
+       *   display name: 'VerifiedAt'
+       */
+      verifiedAt: $PropertyDef<'timestamp', 'nullable', 'single'>;
     };
-    rid: 'ri.ChinginDaicho';
+    rid: 'ri.Isco4313Receipt';
     status: 'ACTIVE';
-    titleProperty: 'entityId';
+    titleProperty: 'receiptId';
     type: 'object';
     visibility: undefined;
   };
 }
 
-export const ChinginDaicho = {
+export const Isco4313Receipt = {
   type: 'object',
-  apiName: 'ChinginDaicho',
+  apiName: 'Isco4313Receipt',
   osdkMetadata: $osdkMetadata,
-  primaryKeyApiName: 'entityId',
+  primaryKeyApiName: 'receiptId',
   primaryKeyType: 'string',
   internalDoNotUseMetadata: {
-    rid: 'ri.ChinginDaicho',
+    rid: 'ri.Isco4313Receipt',
   },
-} satisfies ChinginDaicho & { internalDoNotUseMetadata: { rid: string } } as ChinginDaicho;
+} satisfies Isco4313Receipt & { internalDoNotUseMetadata: { rid: string } } as Isco4313Receipt;

@@ -1,16 +1,17 @@
-export {
-  applyTaxDeduction,
-  approveGovernorDecision,
-  generatePayslip,
-  initiatePayrollRun,
-  registerPayee,
-} from './ontology/actions.js';
+export { confirmTaxonomyScheme, recordCrosswalkEdge, registerConceptNode } from './ontology/actions.js';
 export * as $Actions from './ontology/actions.js';
 export {} from './ontology/agents.js';
 export * as $Agents from './ontology/agents.js';
 export { DomainGovernedArtifact } from './ontology/interfaces.js';
 export * as $Interfaces from './ontology/interfaces.js';
-export { ChinginDaicho, Payee, PayrollActor, PayrollGovernor, Payslip, TaxDeduction } from './ontology/objects.js';
+export {
+  RepositoryAnchor,
+  Isco4313ConceptNode,
+  Isco4313CrosswalkEdge,
+  Isco4313Receipt,
+  Isco4313SchemeEntry,
+  BunruiTaikeiScheme,
+} from './ontology/objects.js';
 export * as $Objects from './ontology/objects.js';
 export {} from './ontology/queries.js';
 export * as $Queries from './ontology/queries.js';

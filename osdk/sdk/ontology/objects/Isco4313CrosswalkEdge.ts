@@ -1,8 +1,7 @@
 import type { PropertyDef as $PropertyDef } from '@osdk/client';
 import { $osdkMetadata } from '../../OntologyMetadata.js';
 import type { $ExpectedClientVersion } from '../../OntologyMetadata.js';
-import type { PayrollGovernor } from './PayrollGovernor.js';
-import type { ChinginDaicho } from './ChinginDaicho.js';
+import type { Isco4313ConceptNode } from './Isco4313ConceptNode.js';
 import type {
   PropertyKeys as $PropertyKeys,
   ObjectTypeDefinition as $ObjectTypeDefinition,
@@ -16,33 +15,40 @@ import type {
   SingleLinkAccessor as $SingleLinkAccessor,
 } from '@osdk/client';
 
-export namespace PayrollActor {
+export namespace Isco4313CrosswalkEdge {
   export type PropertyKeys =
-    | 'completedAt'
+    | 'canonicalTargetId'
+    | 'conceptNodeId'
     | 'createdAt'
+    | 'crosswalkEdgeId'
     | 'egressPermitted'
-    | 'entityId'
     | 'executionMode'
     | 'governanceStatus'
-    | 'humanApprovalRequired'
-    | 'runId'
-    | 'startedAt'
-    | 'state'
+    | 'mappingRelation'
+    | 'ontologyVerificationState'
+    | 'repositoryAnchorId'
+    | 'targetConceptCode'
+    | 'targetSchemeCode'
     | 'updatedAt'
     | 'validationDigest';
 
   export interface Links {
-    readonly governingGovernor: $SingleLinkAccessor<PayrollGovernor>;
-    readonly producedLedgerEntries: ChinginDaicho.ObjectSet;
+    readonly sourceConcept: $SingleLinkAccessor<Isco4313ConceptNode>;
   }
 
   export interface Props {
     /**
      *   property status: active
      *
-     *   display name: 'CompletedAt'
+     *   display name: 'CanonicalTargetId'
      */
-    readonly completedAt: $PropType['timestamp'] | undefined;
+    readonly canonicalTargetId: $PropType['string'] | undefined;
+    /**
+     *   property status: active
+     *
+     *   display name: 'ConceptNodeId'
+     */
+    readonly conceptNodeId: $PropType['string'] | undefined;
     /**
      *   property status: active
      *
@@ -52,15 +58,15 @@ export namespace PayrollActor {
     /**
      *   property status: active
      *
-     *   display name: 'EgressPermitted'
+     *   display name: 'CrosswalkEdgeId'
      */
-    readonly egressPermitted: $PropType['boolean'] | undefined;
+    readonly crosswalkEdgeId: $PropType['string'];
     /**
      *   property status: active
      *
-     *   display name: 'EntityId'
+     *   display name: 'EgressPermitted'
      */
-    readonly entityId: $PropType['string'];
+    readonly egressPermitted: $PropType['boolean'] | undefined;
     /**
      *   property status: active
      *
@@ -76,27 +82,33 @@ export namespace PayrollActor {
     /**
      *   property status: active
      *
-     *   display name: 'HumanApprovalRequired'
+     *   display name: 'MappingRelation'
      */
-    readonly humanApprovalRequired: $PropType['boolean'] | undefined;
+    readonly mappingRelation: $PropType['string'] | undefined;
     /**
      *   property status: active
      *
-     *   display name: 'RunId'
+     *   display name: 'OntologyVerificationState'
      */
-    readonly runId: $PropType['string'] | undefined;
+    readonly ontologyVerificationState: $PropType['string'] | undefined;
     /**
      *   property status: active
      *
-     *   display name: 'StartedAt'
+     *   display name: 'RepositoryAnchorId'
      */
-    readonly startedAt: $PropType['timestamp'] | undefined;
+    readonly repositoryAnchorId: $PropType['string'] | undefined;
     /**
      *   property status: active
      *
-     *   display name: 'State'
+     *   display name: 'TargetConceptCode'
      */
-    readonly state: $PropType['string'] | undefined;
+    readonly targetConceptCode: $PropType['string'] | undefined;
+    /**
+     *   property status: active
+     *
+     *   display name: 'TargetSchemeCode'
+     */
+    readonly targetSchemeCode: $PropType['string'] | undefined;
     /**
      *   property status: active
      *
@@ -112,35 +124,35 @@ export namespace PayrollActor {
   }
   export type StrictProps = Props;
 
-  export interface ObjectSet extends $ObjectSet<PayrollActor, PayrollActor.ObjectSet> {}
+  export interface ObjectSet extends $ObjectSet<Isco4313CrosswalkEdge, Isco4313CrosswalkEdge.ObjectSet> {}
 
   export type OsdkInstance<
     OPTIONS extends never | '$rid' = never,
-    K extends keyof PayrollActor.Props = keyof PayrollActor.Props,
-  > = $Osdk.Instance<PayrollActor, OPTIONS, K>;
+    K extends keyof Isco4313CrosswalkEdge.Props = keyof Isco4313CrosswalkEdge.Props,
+  > = $Osdk.Instance<Isco4313CrosswalkEdge, OPTIONS, K>;
 
   /** @deprecated use OsdkInstance */
   export type OsdkObject<
     OPTIONS extends never | '$rid' = never,
-    K extends keyof PayrollActor.Props = keyof PayrollActor.Props,
+    K extends keyof Isco4313CrosswalkEdge.Props = keyof Isco4313CrosswalkEdge.Props,
   > = OsdkInstance<OPTIONS, K>;
 }
 
-export interface PayrollActor extends $ObjectTypeDefinition {
+export interface Isco4313CrosswalkEdge extends $ObjectTypeDefinition {
   osdkMetadata: typeof $osdkMetadata;
   type: 'object';
-  apiName: 'PayrollActor';
-  primaryKeyApiName: 'entityId';
+  apiName: 'Isco4313CrosswalkEdge';
+  primaryKeyApiName: 'crosswalkEdgeId';
   primaryKeyType: 'string';
   __DefinitionMetadata?: {
-    objectSet: PayrollActor.ObjectSet;
-    props: PayrollActor.Props;
-    linksType: PayrollActor.Links;
-    strictProps: PayrollActor.StrictProps;
-    requiredProps: 'entityId';
-    apiName: 'PayrollActor';
-    description: 'The langgraph StateGraph actor that orchestrates the payroll pipeline (intake → advise → govern → decide → commit/hold) for a community payroll run.';
-    displayName: 'Payroll Actor';
+    objectSet: Isco4313CrosswalkEdge.ObjectSet;
+    props: Isco4313CrosswalkEdge.Props;
+    linksType: Isco4313CrosswalkEdge.Links;
+    strictProps: Isco4313CrosswalkEdge.StrictProps;
+    requiredProps: 'crosswalkEdgeId';
+    apiName: 'Isco4313CrosswalkEdge';
+    description: 'Deterministic typed crosswalk link connecting ISCO-4313 concepts to external registries.';
+    displayName: 'ISCO-4313 Crosswalk Edge';
     icon: {
       type: 'blueprint';
       color: '#2D72D2';
@@ -148,25 +160,30 @@ export interface PayrollActor extends $ObjectTypeDefinition {
     };
     implements: [];
     interfaceMap: {
-      DomainGovernedArtifact: {};
+      'gov.DomainGovernedArtifact': {};
     };
     inverseInterfaceMap: {
-      DomainGovernedArtifact: {};
+      'gov.DomainGovernedArtifact': {};
     };
     links: {
-      governingGovernor: $ObjectMetadata.Link<PayrollGovernor, false>;
-      producedLedgerEntries: $ObjectMetadata.Link<ChinginDaicho, true>;
+      sourceConcept: $ObjectMetadata.Link<Isco4313ConceptNode, false>;
     };
     pluralDisplayName: '';
-    primaryKeyApiName: 'entityId';
+    primaryKeyApiName: 'crosswalkEdgeId';
     primaryKeyType: 'string';
     properties: {
       /**
        *   property status: active
        *
-       *   display name: 'CompletedAt'
+       *   display name: 'CanonicalTargetId'
        */
-      completedAt: $PropertyDef<'timestamp', 'nullable', 'single'>;
+      canonicalTargetId: $PropertyDef<'string', 'nullable', 'single'>;
+      /**
+       *   property status: active
+       *
+       *   display name: 'ConceptNodeId'
+       */
+      conceptNodeId: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   property status: active
        *
@@ -176,15 +193,15 @@ export interface PayrollActor extends $ObjectTypeDefinition {
       /**
        *   property status: active
        *
-       *   display name: 'EgressPermitted'
+       *   display name: 'CrosswalkEdgeId'
        */
-      egressPermitted: $PropertyDef<'boolean', 'nullable', 'single'>;
+      crosswalkEdgeId: $PropertyDef<'string', 'non-nullable', 'single'>;
       /**
        *   property status: active
        *
-       *   display name: 'EntityId'
+       *   display name: 'EgressPermitted'
        */
-      entityId: $PropertyDef<'string', 'non-nullable', 'single'>;
+      egressPermitted: $PropertyDef<'boolean', 'nullable', 'single'>;
       /**
        *   property status: active
        *
@@ -200,27 +217,33 @@ export interface PayrollActor extends $ObjectTypeDefinition {
       /**
        *   property status: active
        *
-       *   display name: 'HumanApprovalRequired'
+       *   display name: 'MappingRelation'
        */
-      humanApprovalRequired: $PropertyDef<'boolean', 'nullable', 'single'>;
+      mappingRelation: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   property status: active
        *
-       *   display name: 'RunId'
+       *   display name: 'OntologyVerificationState'
        */
-      runId: $PropertyDef<'string', 'nullable', 'single'>;
+      ontologyVerificationState: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   property status: active
        *
-       *   display name: 'StartedAt'
+       *   display name: 'RepositoryAnchorId'
        */
-      startedAt: $PropertyDef<'timestamp', 'nullable', 'single'>;
+      repositoryAnchorId: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   property status: active
        *
-       *   display name: 'State'
+       *   display name: 'TargetConceptCode'
        */
-      state: $PropertyDef<'string', 'nullable', 'single'>;
+      targetConceptCode: $PropertyDef<'string', 'nullable', 'single'>;
+      /**
+       *   property status: active
+       *
+       *   display name: 'TargetSchemeCode'
+       */
+      targetSchemeCode: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   property status: active
        *
@@ -234,21 +257,21 @@ export interface PayrollActor extends $ObjectTypeDefinition {
        */
       validationDigest: $PropertyDef<'string', 'nullable', 'single'>;
     };
-    rid: 'ri.PayrollActor';
+    rid: 'ri.Isco4313CrosswalkEdge';
     status: 'ACTIVE';
-    titleProperty: 'entityId';
+    titleProperty: 'crosswalkEdgeId';
     type: 'object';
     visibility: undefined;
   };
 }
 
-export const PayrollActor = {
+export const Isco4313CrosswalkEdge = {
   type: 'object',
-  apiName: 'PayrollActor',
+  apiName: 'Isco4313CrosswalkEdge',
   osdkMetadata: $osdkMetadata,
-  primaryKeyApiName: 'entityId',
+  primaryKeyApiName: 'crosswalkEdgeId',
   primaryKeyType: 'string',
   internalDoNotUseMetadata: {
-    rid: 'ri.PayrollActor',
+    rid: 'ri.Isco4313CrosswalkEdge',
   },
-} satisfies PayrollActor & { internalDoNotUseMetadata: { rid: string } } as PayrollActor;
+} satisfies Isco4313CrosswalkEdge & { internalDoNotUseMetadata: { rid: string } } as Isco4313CrosswalkEdge;
