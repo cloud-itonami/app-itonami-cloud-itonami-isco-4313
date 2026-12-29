@@ -319,7 +319,7 @@
 
       :else
       {:notice/status :ok
-       :notice/record (assoc (select-keys m (map :field/key notice-fields))
+       :notice/record (assoc (select-keys m (conj (mapv :field/key notice-fields) :notice/contract-id))
                              :notice/employer employer-id
                              :notice/source (:source/title source))})))
 
@@ -368,8 +368,9 @@
 
     employer/municipality/tax-year/kind/reference/revision
 
-  joined with `/` on exactly those six components, in that order, with `kind`
-  as its bare name and `revision` as a string.
+  This legacy base is unchanged. A bound notice adds /contract/ and a
+  length-prefixed contract ID, so reusing a reference across employees
+  never makes their corrections aliases.
 
   Six and not fewer, because every one of them can differ between two notices
   an employer holds at once: two municipalities in the same year, a 決定 and a
@@ -382,12 +383,15 @@
   with reference 「2/7」 would produce the same id — and two notices sharing an
   id is a correction history that forks without anything reporting it."
   [n]
-  (str/join "/" [(:notice/employer n)
+  (let [base (str/join "/" [(:notice/employer n)
                  (:notice/municipality n)
                  (:notice/tax-year n)
                  (some-> (:notice/kind n) name)
                  (:notice/reference n)
-                 (str (:notice/revision n))]))
+                 (str (:notice/revision n))])]
+    (if-let [cid (:notice/contract-id n)]
+      (str base "/contract/" (count cid) ":" cid)
+      base)))
 
 (defn effective-notices
   "Every registered notice that no OTHER registered notice replaces, in
@@ -530,13 +534,33 @@
                     "この actor は暦を持たず、期間を推測しない"))}
 
       (= :notified answer)
-      (assoc :juminzei/amount amount
+      (assoc :juminzei/notice-id (:notice/id governing)
+             :juminzei/amount amount
              :juminzei/notice-kind (:notice/kind governing)
              :juminzei/designated-number (:notice/designated-number governing)
              :juminzei/remittance
              (assoc remittance-rule
                     :rule/for-this-month
                     (str period " に徴収した分の納期限は翌月10日"))))))
+
+(defn assess-contract
+  "Never allocate an employer-only notice to an employee. Resolve replacements
+  within the contract before selecting the month, just as coverage does."
+  [contract period notices]
+  (let [cid (:contract/id contract)
+        employer (:contract/employer contract)
+        obligation (:employment/resident-tax-obligation contract)
+        mk (month-key-of period)
+        scoped (filterv #(and (string? cid) (not (str/blank? cid)) (some? employer)
+                              (= employer (:notice/employer %))
+                              (= cid (:notice/contract-id %))) notices)
+        active (filterv #(and (= (tax-year-of period) (:notice/tax-year %))
+                              (governing-notice [%] mk))
+                        (effective-notices scoped))]
+    (if (and (= :special-collection obligation) (> (count active) 1))
+      {:juminzei/answer :conflicting-notices :juminzei/answerable? false
+       :juminzei/period period :juminzei/why "同じ雇用契約・月に有効な通知が複数あります"}
+      (assess {:period period :notices scoped :obligation obligation}))))
 
 ;; ---------------------------------------------------------------------------
 ;; Coverage — what the operations screen reads
@@ -578,8 +602,9 @@
   (let [ty (str tax-year)
         live (filterv #(= ty (:notice/tax-year %)) (effective-notices notices))
         covered? (fn [mk]
-                   (whole-yen? (get-in (governing-notice live mk)
-                                       [:notice/months mk])))
+                   (let [eligible (filterv #(governing-notice [%] mk) live)]
+                     (and (= 1 (count eligible))
+                          (whole-yen? (get-in (first eligible) [:notice/months mk])))))
         uncovered (vec (remove covered? month-keys))
         n (- (count month-keys) (count uncovered))]
     {:coverage/tax-year ty
@@ -609,7 +634,7 @@
   `:summary/complete?` is the evidence floor: a year with eleven notified
   months and one refusal is NOT a year, and the total over it is not the
   年税額. A caller handed only a number could not tell."
-  [{:keys [contract-id notices obligation tax-year]}]
+  [{:keys [employer contract-id notices obligation tax-year]}]
   (let [months (for [{:month/keys [ordinal label]} collection-months
                      :let [k (nth month-keys (dec ordinal))
                            ;; the period is reconstructed from the tax year
@@ -620,8 +645,9 @@
                                 :cljs (js/parseInt (str tax-year) 10))
                            of (:month/of-year (nth collection-months (dec ordinal)))
                            period (str (if (= :next of) (inc y) y) "-" mm)
-                           a (assess {:period period :notices notices
-                                      :obligation obligation})]]
+                           a (assess-contract {:contract/id contract-id :contract/employer employer
+                                               :employment/resident-tax-obligation obligation}
+                                              period notices)]]
                  {:summary/month k
                   :summary/label label
                   :summary/period period
@@ -823,6 +849,14 @@
                               "登録されていない紙を訂正することはできない —— "
                               "先に元の通知を登録する")}
 
+      (and replaces
+           (or (zero? revision)
+               (not= (select-keys record [:notice/contract-id :notice/tax-year :notice/municipality])
+                     (select-keys (get by-id replaces) [:notice/contract-id :notice/tax-year :notice/municipality]))))
+      {:registration/status :refused
+       :registration/reason :replacement-scope-mismatch
+       :registration/why "同一の雇用契約・年度・自治体の通知だけを変更通知で差し替えられます"}
+
       (and (pos? revision) already)
       {:registration/status :refused
        :registration/reason :replacement-already-replaced
@@ -875,7 +909,9 @@
 
   Nothing is written in that case."
   [store* {:keys [employer notice]}]
-  (let [read* (try {:read/ok? true
+  (let [cid (:notice/contract-id notice)
+        read* (try {:read/ok? true
+                    :read/contract (when (string? cid) (store/contract-of store* cid))
                     :read/notices (vec (store/juminzei-notices store* employer))}
                    (catch #?(:clj Exception :cljs :default) e
                      {:read/ok? false
@@ -891,7 +927,14 @@
                               "部分的な読みに対する追記は、"
                               "冪等性を確かめずに書くことである。"
                               "読めない履歴は空の履歴ではない")}
-      (let [r (admit-registration employer notice (:read/notices read*))]
+      (let [r (if (and (contains? notice :notice/contract-id)
+                       (not (and (string? cid) (not (str/blank? cid))
+                                 (some? employer)
+                                 (= cid (:contract/id (:read/contract read*)))
+                                 (= employer (:contract/employer (:read/contract read*))))))
+                {:registration/status :refused :registration/reason :contract-mismatch
+                 :registration/why "この事業主に登録された雇用契約 ID が必要です"}
+                (admit-registration employer notice (:read/notices read*)))]
         (when (= :ok (:registration/status r))
           (store/register-juminzei-notice! store* (:registration/record r)))
         r))))

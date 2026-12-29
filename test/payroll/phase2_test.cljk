@@ -810,7 +810,8 @@
 
 (deftest the-annual-total-refuses-over-an-incomplete-year
   (let [full (juminzei/employee-summary {:contract-id f/contract-id
-                                         :notices [f/resident-tax-notice]
+                                         :employer f/employer-id
+                                         :notices [(assoc f/resident-tax-notice :notice/contract-id f/contract-id)]
                                          :obligation :special-collection
                                          :tax-year "2026"})]
     (is (true? (:summary/complete? full)))
