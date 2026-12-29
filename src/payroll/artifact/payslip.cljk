@@ -247,7 +247,8 @@
    :health-insurance-withheld
    :care-insurance-withheld
    :employees-pension-withheld
-   :employment-insurance-withheld])
+   :employment-insurance-withheld
+   :resident-tax-withheld])
 
 (defn ->json
   "The payslip as deterministic JSON.

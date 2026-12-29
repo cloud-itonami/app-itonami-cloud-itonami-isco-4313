@@ -2,6 +2,8 @@
   (:require [kotoba.test :refer [deftest is testing]]
             [kotoba.labor :as labor]
             [payroll.actor :as actor]
+            [payroll.fixtures :as f]
+            [payroll.juminzei :as juminzei]
             [payroll.store :as store]))
 
 (defn- fresh-store []
@@ -234,3 +236,89 @@
                           [:income-tax-withheld :health-insurance-withheld
                            :care-insurance-withheld :employees-pension-withheld
                            :employment-insurance-withheld]))))))
+
+(defn- withholding-store []
+  (f/fresh-store {:contract-overrides {:employment/resident-tax-obligation :special-collection}}))
+
+(defn- register-paper [st notice]
+  (juminzei/register-notice! st {:employer f/employer-id :notice notice}))
+
+(defn- paper [cid]
+  (assoc f/resident-tax-notice-as-transcribed :notice/contract-id cid))
+
+(defn- draft [st overrides]
+  (let [req (merge (dissoc (f/run-fields) :resident-tax-withheld)
+                   {:client-id f/employer-id :op :draft-payroll-run :stake :low} overrides)]
+    (:state (actor/run-request! (actor/build-graph {:store st}) req {} "synthetic-draft"))))
+
+(deftest a-scoped-notice-is-frozen-at-commit-and-all-six-amounts-tie
+  (let [st (withholding-store)
+        r (register-paper st (paper f/contract-id))
+        id (get-in r [:registration/record :notice/id])
+        run (draft st {})]
+    (is (= :ok (:registration/status r)))
+    (is (= :duplicate (:registration/status (register-paper st (paper f/contract-id)))))
+    (is (= :commit (:disposition run)))
+    (is (= f/resident-tax (get-in run [:record :payload :resident-tax-withheld])))
+    (is (= f/net (get-in run [:record :payload :net])))
+    (is (= id (get-in run [:verdict :juminzei :juminzei/notice-id])))
+    (doseq [overrides [{:deductions (inc f/deduction-total)}
+                       {:deductions (dec f/deduction-total)}
+                       {:resident-tax-withheld (inc f/resident-tax)}
+                       {:income-tax-withheld (inc f/income-tax)}]]
+      (is (= :hold (:disposition (draft st overrides)))))
+    (is (= 1 (count (store/records-of st f/employer-id))))
+    (let [rev (assoc f/resident-tax-notice-revised-as-transcribed
+                     :notice/contract-id f/contract-id :notice/replaces id)]
+      (is (= :ok (:registration/status (register-paper st rev))))
+      (is (= id (get-in (first (store/ledger-of st f/employer-id))
+                        [:verdict :juminzei :juminzei/notice-id])))
+      (is (= :hold (:disposition (draft st {})))))))
+
+(deftest notices-cannot-cross-employee-employer-or-year
+  (let [st (withholding-store)]
+    (store/register-contract! st (f/contract {:contract/id "other" :contract/worker "second"}))
+    (store/register-contract! st (f/contract {:contract/id "foreign" :contract/employer "elsewhere"}))
+    (doseq [cid [nil "" "absent" "foreign"]]
+      (is (= :contract-mismatch (:registration/reason (register-paper st (paper cid))))))
+    (is (empty? (store/juminzei-notices st f/employer-id)))
+    (is (= :ok (:registration/status (register-paper st f/resident-tax-notice-as-transcribed))))
+    (is (= :hold (:disposition (draft st {}))))
+    (let [r (register-paper st (paper "other"))
+          id (get-in r [:registration/record :notice/id])
+          rev (assoc f/resident-tax-notice-revised-as-transcribed :notice/replaces id)]
+      (is (= :ok (:registration/status r)))
+      (is (= :hold (:disposition (draft st {}))))
+      (doseq [wrong [{:notice/contract-id f/contract-id}
+                     {:notice/contract-id "other" :notice/tax-year "2025"}]]
+        (is (= :replacement-scope-mismatch
+               (:registration/reason (register-paper st (merge rev wrong))))))
+      (is (empty? (store/records-of st f/employer-id)))
+      (is (= :ok (:registration/status (register-paper st (paper f/contract-id)))))
+      (is (= :commit (:disposition (draft st {}))))
+      (is (= :ok (:registration/status
+                  (register-paper st (assoc (paper f/contract-id) :notice/reference "extra")))))
+      (is (= :conflicting-notices (get-in (draft st {}) [:verdict :juminzei :juminzei/answer])))
+      (is (= :hold (:disposition (draft st {}))))
+      (is (= 1 (count (store/records-of st f/employer-id)))))))
+
+(deftest no-obligation-is-an-explicit-contract-fact
+  (let [st (f/fresh-store {:contract-overrides {:employment/resident-tax-obligation :not-special-collection}})]
+    (is (= :hold (:disposition (draft (f/fresh-store) {}))))
+    (is (= :hold (:disposition (draft st {}))))
+    (let [run (draft st {:deductions (- f/deduction-total f/resident-tax)})]
+      (is (= :commit (:disposition run)))
+      (is (= :no-obligation-registered (get-in run [:verdict :juminzei :juminzei/answer])))
+      (is (nil? (get-in run [:record :payload :resident-tax-withheld]))))))
+
+(deftest annual-withholding-is-limited-to-one-employer-and-contract
+  (let [st (withholding-store)
+        _ (register-paper st (paper f/contract-id))
+        args {:employer f/employer-id :contract-id f/contract-id :tax-year "2026"
+              :obligation :special-collection :notices (store/juminzei-notices st f/employer-id)}]
+    (is (= (* 12 f/resident-tax) (:summary/annual-total (juminzei/employee-summary args))))
+    (doseq [override [{:employer "different"} {:contract-id "different"}
+                      {:notices [f/resident-tax-notice]}]]
+      (let [summary (juminzei/employee-summary (merge args override))]
+        (is (false? (:summary/complete? summary)))
+        (is (nil? (:summary/annual-total summary)))))))

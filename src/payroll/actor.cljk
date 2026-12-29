@@ -103,7 +103,10 @@
                      (let [record {:client-id (:client-id request)
                                     :op (:op proposal)
                                     :contract-id (:contract-id proposal)
-                                    :payload proposal}]
+                                    :payload (cond-> proposal
+                                               (= :notified (get-in verdict [:juminzei :juminzei/answer]))
+                                               (assoc :resident-tax-withheld
+                                                      (get-in verdict [:juminzei :juminzei/amount])))}]
                        (store/commit-record! store record)
                        ;; the ledger carries the VERDICT and not just the
                        ;; record: `what was paid` without `what was checked`

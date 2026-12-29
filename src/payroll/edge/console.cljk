@@ -256,12 +256,9 @@
                             :timesheets (or ts [])
                             :run run
                             :verdict (:verdict entry)
-                            :juminzei (when (seq notices)
-                                        (juminzei/assess
-                                         {:period (:period entry)
-                                          :notices notices
-                                          :obligation (:employment/resident-tax-obligation
-                                                       contract)}))
+                            :juminzei (or (get-in entry [:verdict :juminzei])
+                                          (when (seq notices)
+                                            (juminzei/assess-contract contract (:period entry) notices)))
                             :disposition (:disposition entry)})})))
 
 (defn- payroll-entries
@@ -528,7 +525,8 @@
                    (str/join "、" (map name bad-months)))}
 
       :else
-      {:record {:notice/kind (case (blank->nil (get f "kind"))
+      {:record {:notice/contract-id (blank->nil (get f "contract-id"))
+                :notice/kind (case (blank->nil (get f "kind"))
                                "decision" :notice/decision
                                "revision" :notice/revision
                                nil)
@@ -799,7 +797,7 @@
                                             (get-in d [:line/figure :figure/amount])]))
                                 [:income-tax-withheld :health-insurance-withheld
                                  :care-insurance-withheld :employees-pension-withheld
-                                 :employment-insurance-withheld])
+                                 :employment-insurance-withheld :resident-tax-withheld])
                                {:gross (get-in r [:meisai :meisai/gross :figure/amount])
                                 :net (get-in r [:meisai :meisai/net :figure/amount])
                                 :currency "JPY"})})

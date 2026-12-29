@@ -165,7 +165,7 @@
         notices (if readable? (vec registered) [])
         live (juminzei/effective-notices notices)
         live-ids (into #{} (map :notice/id) live)
-        years (vec (sort (distinct (keep :notice/tax-year live))))]
+        groups (group-by (juxt :notice/tax-year :notice/contract-id) live)]
     {:section/id :resident-tax
      :section/label "住民税（特別徴収）"
      :section/answer (cond (not readable?) :unreadable
@@ -182,13 +182,16 @@
      :section/collection-months juminzei/collection-months
      :section/remittance juminzei/remittance-rule
      :section/registration resident-tax-registration
-     ;; One `coverage` per distinct tax year among the EFFECTIVE notices,
+     ;; One coverage row per contract and tax year among the EFFECTIVE notices,
      ;; sorted. Effective and not registered, because a year whose only notice
      ;; was replaced is a year `coverage` will report as uncovered — and it is
      ;; right to: the replaced paper is not in force and this actor will not
      ;; carry a figure forward off it.
      :section/coverage
-     (mapv #(juminzei/coverage {:tax-year % :notices notices}) years)
+     (mapv (fn [[[year cid] entries]]
+             (assoc (juminzei/coverage {:tax-year year :notices entries})
+                    :coverage/contract-id cid))
+           (sort-by (fn [[[year cid] _]] [year (or cid "")]) groups))
      :section/notices
      ;; The field names below are read off `payroll.juminzei/notice-fields`
      ;; and not guessed. They were guessed once: this section asked a notice
@@ -199,7 +202,8 @@
      ;; because the only test of this section passed it an EMPTY notice list,
      ;; so the registered branch had never once been rendered.
      (vec (for [n notices]
-            {:notice/municipality (:notice/municipality n)
+            {:notice/contract-id (:notice/contract-id n)
+             :notice/municipality (:notice/municipality n)
              :notice/tax-year (:notice/tax-year n)
              :notice/kind (:notice/kind n)
              :notice/revision (:notice/revision n)

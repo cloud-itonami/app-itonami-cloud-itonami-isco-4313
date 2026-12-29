@@ -285,7 +285,8 @@
   failing admission rather than as a form that keeps passing while the fixture
   moves underneath it."
   (let [n f/resident-tax-notice-as-transcribed]
-    (merge {"kind" "decision"
+    (merge {"contract-id" f/contract-id
+            "kind" "decision"
             "municipality" (:notice/municipality n)
             "tax-year" (:notice/tax-year n)
             "reference" (:notice/reference n)
@@ -298,6 +299,12 @@
 
 (defn- notices-in [st] (or (store/juminzei-notices st f/employer-id) []))
 
+(deftest a-notice-requires-an-owned-contract
+  (doseq [cid ["" "unknown"]]
+    (let [st (f/fresh-store)]
+      (is (not= 303 (:status (POST st "/console/juminzei-notice" (assoc notice-form "contract-id" cid)))))
+      (is (empty? (notices-in st))))))
+
 (deftest a-notice-can-be-registered-through-the-form
   (testing "the seam that did not exist. It lands in the store for the CALLING
             employer — the form never names one, and could not: the employer
@@ -308,7 +315,8 @@
       (is (= 303 (:status r)))
       (is (empty? more) "exactly one notice")
       (is (= f/employer-id (:notice/employer n)))
-      (is (= f/resident-tax-notice-id (:notice/id n)))
+      (is (= f/contract-id (:notice/contract-id n)))
+      (is (= (juminzei/notice-id (assoc f/resident-tax-notice :notice/contract-id f/contract-id)) (:notice/id n)))
       (is (= :notice/decision (:notice/kind n)))
       (testing "and the twelve months arrived as INTEGERS, not as the strings
                 the browser posted — a 月割額 of \"8200\" would compare equal
@@ -449,12 +457,15 @@
     (let [st (f/fresh-store)
           allow (api/parse-allowlist (str f/allowlist-string
                                           "," "did:key:zOTHER=emp-other"))
-          post (fn [did]
+          post (fn [did cid]
                  (console/route (assoc (base st) :allowlist allow :caller-did did)
                                 {:method :post :path "/console/juminzei-notice"
-                                 :form notice-form :origin "http://localhost:9"}))]
-      (is (= 303 (:status (post f/caller-did))))
-      (is (= 303 (:status (post "did:key:zOTHER"))))
+                                 :form (assoc notice-form "contract-id" cid)
+                                 :origin "http://localhost:9"}))]
+      (store/register-contract! st (f/contract {:contract/id "c-other" :contract/employer "emp-other"}))
+      (is (= 303 (:status (post f/caller-did f/contract-id))))
+      (is (not= 303 (:status (post "did:key:zOTHER" f/contract-id))))
+      (is (= 303 (:status (post "did:key:zOTHER" "c-other"))))
       (is (= 1 (count (store/juminzei-notices st f/employer-id))))
       (is (= 1 (count (store/juminzei-notices st "emp-other"))))
       (is (= f/employer-id (:notice/employer (first (notices-in st)))))
@@ -642,8 +653,13 @@
 ;; A governed run through the console
 ;; ---------------------------------------------------------------------------
 
+(defn- store-with-notice []
+  (let [st (f/fresh-store {:contract-overrides {:employment/resident-tax-obligation :special-collection}})]
+    (POST st "/console/juminzei-notice" notice-form)
+    st))
+
 (deftest a-clean-run-through-the-console-commits
-  (let [st (f/fresh-store)
+  (let [st (store-with-notice)
         r (POST st "/console/run"
                 {"contract-id" f/contract-id "period" f/period
                  "deductions" (str f/deduction-total)
@@ -722,7 +738,7 @@
 ;; ---------------------------------------------------------------------------
 
 (defn- committed-store []
-  (let [st (f/fresh-store)]
+  (let [st (store-with-notice)]
     (POST st "/console/run"
           {"contract-id" f/contract-id "period" f/period
            "deductions" (str f/deduction-total)

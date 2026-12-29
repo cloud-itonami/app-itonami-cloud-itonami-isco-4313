@@ -256,6 +256,7 @@
             [payroll.nenmatsu :as nenmatsu]
             [payroll.shakai-hoken :as hoken]
             [payroll.store :as store]
+            [payroll.juminzei :as juminzei]
             [governor.core :as gov]))
 
 (def confidence-floor 0.6)
@@ -399,6 +400,10 @@
 
      ;; --- payroll's own ---------------------------------------------------
      (cond-> []
+      (and draft? (some #(and (contains? request %) (not= (get request %) (get proposal %)))
+                         [:contract-id :period]))
+      (conj {:rule :payroll-scope-mismatch :detail "対象契約または給与月が依頼と違います"})
+
       (and draft? (nil? contract-id))
       (conj {:rule :no-contract :detail "payroll run は雇用契約の引用が必須（雇用の捏造禁止）"})
 
@@ -532,6 +537,45 @@
                (assoc :taxlaw/out-of-scope
                       (:taxlaw/out-of-scope (:nenmatsu/taxlaw assessment)))))))))
 
+(def ^:private deduction-keys
+  [:income-tax-withheld :health-insurance-withheld :care-insurance-withheld
+   :employees-pension-withheld :employment-insurance-withheld])
+
+(defn- resident-assessment [store contract period]
+  (try
+    (juminzei/assess-contract contract period
+      (when (= :special-collection (:employment/resident-tax-obligation contract))
+        (store/juminzei-notices store (:contract/employer contract))))
+    (catch #?(:clj Exception :cljs :default) _
+      {:juminzei/answer :history-unreadable :juminzei/answerable? false
+       :juminzei/why "通知の履歴を読み取れないため控除額を確認できません"})))
+
+(defn- deduction-violations [request proposal contract assessment]
+  (let [answer (:juminzei/answer assessment)
+        resident (case answer
+                   :notified (:juminzei/amount assessment)
+                   :no-obligation-registered 0
+                   nil)
+        amounts (mapv proposal deduction-keys)
+        valid? #(and (integer? %) (<= 0 % 9007199254740991))]
+    (cond-> []
+      (some #(and (contains? request %) (not= (get request %) (get proposal %)))
+            (conj deduction-keys :deductions))
+      (conj {:rule :deduction-input-mismatch :detail "控除額が依頼と違います"})
+      (not (or (and (= :special-collection (:employment/resident-tax-obligation contract))
+                    (= :notified answer))
+               (and (= :not-special-collection (:employment/resident-tax-obligation contract))
+                    (= :no-obligation-registered answer))))
+      (conj {:rule :resident-tax-unconfirmed :detail (:juminzei/why assessment)})
+      (some #(and (contains? % :resident-tax-withheld)
+                  (not= resident (:resident-tax-withheld %))) [request proposal])
+      (conj {:rule :resident-tax-mismatch :detail "住民税額が登録内容と一致しません"})
+      (and (some? resident)
+           (not (and (every? valid? amounts) (valid? resident) (valid? (:deductions proposal))
+                     (= (:deductions proposal) (reduce + resident amounts)))))
+      (conj {:rule :deduction-total-mismatch
+             :detail "控除内訳と通知による住民税の合計が控除総額と一致しません"}))))
+
 (defn check
   "Assess a proposal against `request`/`context`/`proposal` and a
   `store` implementing `payroll.store/Store`. Pure — never mutates the
@@ -550,6 +594,15 @@
         assess-contract (when assess?
                           (some->> (:contract-id request)
                                    (store/contract-of store)))
+        scoped? (and draft? contract-record (some? (:client-id request))
+                     (= (:client-id request) (:contract/employer contract-record))
+                     (or (contains? contract-record :employment/resident-tax-obligation)
+                         (and (= :draft-payroll-run (:op request))
+                              (or (some? (:mf/employee-number contract-record))
+                                  (contains? request :resident-tax-withheld)
+                                  (every? #(contains? request %) deduction-keys)))))
+        resident (when scoped?
+                   (resident-assessment store contract-record (:period proposal)))
         draft-validation (when (and draft? contract-record)
                            (labor/validate-contract contract-record))
         assessment (when assess?
@@ -563,7 +616,9 @@
                (into hard (assessment-violations request assess-contract assessment))
                hard)]
     (gov/verdict
-     {:violations hard
+     {:violations (if scoped?
+                    (into hard (deduction-violations request proposal contract-record resident))
+                    hard)
       :confidence (:confidence proposal)
       :escalating-op? (contains? escalating-ops (:op proposal))
       :confidence-floor confidence-floor
@@ -592,6 +647,7 @@
          ;; normal for a salaried employee — but `the hours were read and
          ;; agreed` and `the hours were never read` must not print the same,
          ;; and until now they did.
+         :juminzei resident
          :wage-basis
          (cond
            (nil? contract-record)

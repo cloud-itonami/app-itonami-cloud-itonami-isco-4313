@@ -195,3 +195,23 @@
                                    full-mapping)]
       (is (= :unusable-run (:shiwake/status r)) (str "should refuse " (pr-str bad)))
       (is (kotoba.lang.text/includes? (:shiwake/why r) "non-negative")))))
+
+(deftest resident-tax-is-a-separate-mapped-credit
+  (let [run (insured-run :resident-tax-withheld 8200 :net 242100)
+        accounts (assoc full-mapping :resident-tax "住民税預り金")
+        draft (shiwake/entry-request run accounts)
+        lines (get-in draft [:shiwake/request :lines])]
+    (is (= :no-mapping (:shiwake/status (shiwake/entry-request run full-mapping))))
+    (is (= :ok (:shiwake/status draft)))
+    (is (= 6 (count lines)))
+    (is (= {:side :cr :account "住民税預り金" :amount 8200 :currency "JPY"} (nth lines 4 nil)))
+    (is (= 300000 (reduce + 0 (map :amount (filter #(= :cr (:side %)) lines)))))
+    (is (= :ok (:shiwake/status
+                (shiwake/entry-request (insured-run :resident-tax-withheld 0) full-mapping))))
+    (doseq [invalid [-1 "8200" false]]
+      (is (= :unusable-run (:shiwake/status
+                            (shiwake/entry-request (insured-run :resident-tax-withheld invalid) accounts)))))
+    (is (= :unusable-run (:shiwake/status
+                          (shiwake/entry-request (insured-run :resident-tax-withheld 8200) accounts))))
+    (is (= :not-approved (:shiwake/status
+                          (shiwake/entry-request (assoc run :disposition :hold) accounts))))))

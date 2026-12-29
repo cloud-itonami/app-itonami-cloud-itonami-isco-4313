@@ -895,6 +895,9 @@
            "転記しなかった月は「零円」ではなく未登録であって、"
            "その月の run は住民税の行が「未確定」のままになる")]
      [:form {:method "post" :action notice-path :class "dds-ext-stack"}
+      (field {:id "f-jn-contract" :name "contract-id" :label "雇用契約 ID"
+              :required? true :value (:contract-id form)
+              :hint "この通知の対象者の雇用契約 ID を指定してください。別の契約には適用されません"})
       (field {:id "f-jn-municipality" :name "municipality" :label "区市町村"
               :required? true :value (:municipality form)
               :hint "通知を出した区市町村の名称。納入先はここで決まる"})
@@ -1019,7 +1022,7 @@
    (if (seq (:section/notices s))
      [:table
       [:caption "登録されている決定通知書・変更通知書"]
-      [:thead [:tr [:th {:scope "col"} "区市町村"] [:th {:scope "col"} "年度"]
+      [:thead [:tr [:th {:scope "col"} "区市町村"] [:th {:scope "col"} "雇用契約 ID"] [:th {:scope "col"} "年度"]
                [:th {:scope "col"} "種類"] [:th {:scope "col"} "改訂番号"]
                [:th {:scope "col"} "登録月数"]
                [:th {:scope "col"} "変更の適用開始月"]
@@ -1027,6 +1030,7 @@
       [:tbody
        (for [n (:section/notices s)]
          [:tr [:th {:scope "row"} (:notice/municipality n)]
+          [:td (or (:notice/contract-id n) "契約未指定・給与計算対象外")]
           [:td (:notice/tax-year n)]
           [:td (str (:notice/kind n))]
           [:td {:class "amt"} (str (:notice/revision n))]
@@ -1047,11 +1051,12 @@
    (when (seq (:section/coverage s))
      [:table
       [:caption "年度ごとに、通知が月割額を与えている月数（金額ではない）"]
-      [:thead [:tr [:th {:scope "col"} "年度"] [:th {:scope "col"} "通知のある月"]
+      [:thead [:tr [:th {:scope "col"} "年度"] [:th {:scope "col"} "雇用契約 ID"] [:th {:scope "col"} "通知のある月"]
                [:th {:scope "col"} "通知の無い月"] [:th {:scope "col"} "理由"]]]
       [:tbody
        (for [c (:section/coverage s)]
          [:tr [:th {:scope "row"} (:coverage/tax-year c)]
+          [:td (or (:coverage/contract-id c) "契約未指定・給与計算対象外")]
           [:td {:class "amt"} (str (:coverage/months-covered c) " / "
                                    (:coverage/months-required c) " か月")]
           [:td (if (seq (:coverage/uncovered-months c))
