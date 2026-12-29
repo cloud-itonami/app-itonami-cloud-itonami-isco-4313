@@ -131,7 +131,7 @@
   :mf/employee-number)
 
 (defn contract-for
-  "The registered contract whose `:mf/employee-number` is `n`, or nil.
+  "The unique registered contract whose `:mf/employee-number` is `n`, or nil.
 
   Exact equality on a registered key. A row whose employee number is not
   registered is `:unmapped`, which is a refusal an operator resolves by
@@ -139,7 +139,8 @@
   looks closest."
   [contracts n]
   (when (and (some? n) (not (str/blank? (str n))))
-    (first (filter #(= (str n) (str (get % employee-map-key))) contracts))))
+    (let [matches (take 2 (filter #(= (str n) (str (get % employee-map-key))) contracts))]
+      (when (= 1 (count matches)) (first matches)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Yen

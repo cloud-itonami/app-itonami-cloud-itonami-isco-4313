@@ -64,6 +64,7 @@
    {:column/key :care-insurance :column/header "介護保険料"}
    {:column/key :employees-pension :column/header "厚生年金保険料"}
    {:column/key :employment-insurance :column/header "雇用保険料"}
+   {:column/key :resident-tax :column/header "住民税"}
    {:column/key :deduction-total :column/header "控除合計"}
    {:column/key :net :column/header "差引支給額"}
    {:column/key :net-provenance :column/header "差引支給額の出所"}
@@ -99,6 +100,7 @@
    :care-insurance (line-figure meisai :care-insurance-withheld)
    :employees-pension (line-figure meisai :employees-pension-withheld)
    :employment-insurance (line-figure meisai :employment-insurance-withheld)
+   :resident-tax (line-figure meisai :resident-tax-withheld)
    :deduction-total (:meisai/deduction-total meisai)
    :net (:meisai/net meisai)
    :net-provenance (name (get-in meisai [:meisai/net :figure/provenance]))

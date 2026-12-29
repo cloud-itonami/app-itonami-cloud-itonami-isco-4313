@@ -180,11 +180,12 @@
        :import/unknown-columns [] :import/no-counterpart []}
       (let [headers (mapv str/trim (first rows))
             analysis (header-analysis headers)
+            duplicate? (not= (count headers) (count (distinct headers)))
             body (rest rows)]
-        (if (seq (:headers/missing-required analysis))
+        (if (or duplicate? (seq (:headers/missing-required analysis)))
           {:import/status :rejected
            :import/provenance provenance-record
-           :import/why (str "必須の列が無い: "
+           :import/why (str (if duplicate? "列名が重複している" "必須の列が無い: ")
                             (str/join "、" (:headers/missing-required analysis))
                             "。列名はこの repository の推測なので、"
                             "実ファイルの見出しが違う可能性がある"
@@ -205,7 +206,9 @@
                                                   :let [col (schema/by-column column)]
                                                   :when col]
                                               [column (read-cell col raw)]))
-                            problems (row-problems values)]]
+                            problems (cond-> (vec (row-problems values))
+                                       (> (count raw-row) (count headers))
+                                       (conj {:problem/why "見出しのない余分な列がある"}))]]
                   (if (seq problems)
                     {::rejected {:row/number line-no
                                  :row/why (str/join "、" (map :problem/why problems))
@@ -238,9 +241,9 @@
                         :row/unmapped-why
                         (when-not contract
                           (str "従業員番号 " (pr-str (:employee-number to))
-                               " に対応する契約が登録されていない。"
+                               " に対応する契約を一意に特定できない。"
                                "契約側に " schema/employee-map-key
-                               " を登録するまで、この行は突合の対象にならない"
+                               " を一意に登録するまで、この行は突合の対象にならない"
                                "（氏名での推測照合はしない）"))}})))
                 ;; the column's position, found by scanning rather than by
                 ;; `.indexOf`, which is host interop and would make this

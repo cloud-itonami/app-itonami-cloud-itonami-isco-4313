@@ -273,3 +273,13 @@
                          :runs [{:contract (f/contract) :meisai (clean-meisai)}]})]
     (is (apply = (repeatedly 20 #(bank/->csv t))))
     (is (= f/net (:transfer/total t)))))
+
+(deftest resident-tax-survives-both-ledger-exports
+  (let [r (daicho/row (first (runs (clean-meisai))))
+        cols [:income-tax :health-insurance :care-insurance :employees-pension
+              :employment-insurance :resident-tax]]
+    (is (= f/resident-tax (prov/amount (:resident-tax r))))
+    (is (= (prov/amount (:deduction-total r)) (reduce + (keep #(prov/amount (get r %)) cols))))
+    (is (str/includes? (daicho/->csv [r]) "住民税"))
+    (is (str/includes? (daicho/->csv [r]) (str "," f/resident-tax ",")))
+    (is (str/includes? (daicho/->json [r]) "\"resident-tax\""))))

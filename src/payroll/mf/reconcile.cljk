@@ -54,20 +54,22 @@
 (def compared-fields
   "What is compared, and what it is called.
 
-  Taken from `payroll.meisai/deduction-lines` plus gross and net, so a
+  Taken from `payroll.meisai/deduction-lines` plus gross, total deductions and net, so a
   deduction added there is compared here without a second edit — the drift
   `payroll.governor/hoken-refusal-rules` avoids by being driven off the
   refusals rather than off a `cond`."
   (into [{:field/key :gross :field/label "総支給額"}]
         (concat (for [l meisai/deduction-lines]
                   {:field/key (:line/key l) :field/label (:line/label l)})
-                [{:field/key :net :field/label "差引支給額"}])))
+                [{:field/key :deduction-total :field/label "控除合計"}
+                 {:field/key :net :field/label "差引支給額"}])))
 
 (defn- ours
   "This actor's figure for one field of one run."
   [m k]
   (case k
     :gross (:meisai/gross m)
+    :deduction-total (:meisai/deduction-total m)
     :net (:meisai/net m)
     (some #(when (= k (:line/key %)) (:line/figure %)) (:meisai/deductions m))))
 
@@ -158,13 +160,13 @@
 
     - the import itself was not rejected
     - at least one row was compared            ← the evidence floor
+    - the period is explicit and every contract in it occurs exactly once on each side
     - every compared row agrees on every field
     - no row was unmapped
     - no unknown column carried a value
     - no `:mf/no-counterpart` column carried a value
 
-  Five of those six are things a naive implementation would not check, and
-  each of them is a way a switch-over goes wrong while the report is green."
+  Each of these checks guards against a false match."
   [{:keys [import ours period]}]
   (if (= :rejected (:import/status import))
     {:reconcile/reconciled? false
@@ -178,6 +180,9 @@
      :reconcile/rejected-rows (vec (:import/rejected import))}
     (let [rows (:import/rows import)
           mapped (filterv :row/mapped? rows)
+          imported-keys (mapv (juxt :row/contract-id :row/period) mapped)
+          matched-keys (set imported-keys)
+          missing (remove matched-keys (filter #(= period (second %)) (keys ours)))
           unmapped (vec (for [r rows :when (not (:row/mapped? r))]
                           {:row/number (:row/number r)
                            :row/employee-number (:row/employee-number r)
@@ -210,6 +215,16 @@
           compared (count (filter #(seq (:run/fields %)) runs))
           blockers
           (cond-> []
+            (or (not (re-matches #"[1-9]\d{3}-(0[1-9]|1[0-2])" (str period)))
+                (some #(not= period (:row/period %)) rows))
+            (conj "指定月と支給年月が一致しないか、指定月が無効")
+
+            (not= (count imported-keys) (count matched-keys))
+            (conj "同一契約・同一月の行が重複している")
+
+            (seq missing)
+            (conj (str (count missing) " 件の対象月の契約が取込元に無い"))
+
             (zero? compared)
             (conj (str "突合できた run が 0 件である。"
                        "差分が無いことと、比較していないことは違う"))

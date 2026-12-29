@@ -314,7 +314,7 @@
 (deftest the-compared-fields-are-taken-from-the-payslip-lines
   (testing "a deduction added to `payroll.meisai/deduction-lines` is compared
             here without a second edit"
-    (is (= 8 (count recon/compared-fields)))
+    (is (= 9 (count recon/compared-fields)))
     (is (= :gross (:field/key (first recon/compared-fields))))
     (is (= :net (:field/key (last recon/compared-fields))))))
 
@@ -323,3 +323,28 @@
             介護保険料 this actor computes for a worker MoneyForward does not
             treat as a 第二号被保険者 is a disagreement about the law"
     (is (= #{:agree} recon/passing-verdicts))))
+
+(deftest total-and-roster-must-reconcile
+  (let [r (reconcile (file (row :total 1)))
+        fields (:run/fields (first (:reconcile/runs r)))
+        total (first (filter #(= :deduction-total (:field/key %)) fields))]
+    (is (= :differ (:field/verdict total)))
+    (is (false? (:reconcile/reconciled? r))))
+  (is (false? (:reconcile/reconciled? (reconcile (file (row :total ""))))))
+  (is (false? (:reconcile/reconciled? (reconcile (file (row) (row))))))
+  (is (false? (:reconcile/reconciled?
+               (reconcile (file (row)) (assoc (ours) ["another" f/period] (first (vals (ours))))))))
+  (is (true? (:reconcile/reconciled?
+              (reconcile (file (row)) (assoc (ours) ["another" "2026-07"] (first (vals (ours))))))))
+  (is (false? (:reconcile/reconciled?
+               (recon/reconcile {:import (mf/parse (file (row)) [(f/contract)])
+                                 :ours (ours) :period "2026-07"})))))
+
+(deftest duplicate-columns-ambiguous-contracts-and-surplus-values-never-pass
+  (is (false? (:reconcile/reconciled?
+               (reconcile (str header ",所得税\n" (row) "," f/income-tax)))))
+  (is (false? (:reconcile/reconciled? (reconcile (file (str (row) ",9"))))))
+  (let [conflict (f/contract {:contract/id "second"})]
+    (is (false? (:reconcile/reconciled?
+                 (recon/reconcile {:import (mf/parse (file (row)) [(f/contract) conflict])
+                                   :ours (ours) :period f/period}))))))
