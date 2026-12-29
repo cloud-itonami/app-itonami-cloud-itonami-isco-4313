@@ -1,3 +1,4 @@
+import "./filing-control.test.mts";
 import "./filing-history.test.mts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

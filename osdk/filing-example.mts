@@ -29,3 +29,13 @@ export function filingExample(hash:(s:string)=>string){
   add("a5","issued","adjustment","screen-a","annual-a","v2","a4");
   return {scope,events,sources};
 }
+
+// The follow-up instants and links are synthetic internal review inputs.
+export function registerExample(count=15):import("./filing-reconcile.mts").FilingRegister{
+  return {office:"example-a",year:2026,asOf:"2026-01-03T09:00:00.000Z",expected:[
+    {caseId:"annual-a",flow:"adjustment",followUp:"2026-01-05T09:00:00.000Z"},
+    {caseId:"retire-b",flow:"leave",followUp:null},
+    {caseId:"start-d",flow:"join",followUp:"2026-01-02T09:00:00.000Z"}],
+    links:[...(count>=5?[{notice:"n1",record:"a1"},{notice:"n2",record:"a1"}]:[]),
+      ...(count>=11?[{notice:"n3",record:"s4"}]:[])]};
+}
