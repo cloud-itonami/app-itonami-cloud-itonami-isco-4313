@@ -135,7 +135,21 @@ type PayCheck={
   attendance:{column:string;raw:string}[];populated:{column:string;side:string;yen:string}[];
   cash:string|null;bank:string|null;inKind:string|null;
 };
+export function timeItems(closed:ClosedTime){
+  const names={regular:"基本給",paid:"有給手当",extra:"法定内残業手当",overtime:"残業手当",holiday:"法定休日手当",night:"深夜残業手当",absence:"欠勤控除"};
+  const expected=new Map(closed.lines.map(l=>[names[l.code]+(closed.basis==="monthly"?"(月給)":"(時給)"),l.yen]));
+  return expected;
+}
+
 export function compareTime(closed:ClosedTime,pay:PayCheck,office:string){
+  return comparePayLines(closed,pay,office,timeItems(closed));
+}
+
+// Pure reconciliation only. The caller must derive the expected lines from a
+// reviewed schedule. Neither this function nor a match authorizes an approval.
+export function comparePayLines(closed:ClosedTime,pay:PayCheck,office:string,lines:ReadonlyMap<string,string>){
+  const expected=new Map(lines);
+  check([...expected.values()].reduce((sum,n)=>sum+BigInt(n),0n)===BigInt(closed.gross),"line-total");
   check(office===closed.office && closed.contract===pay.contract && pay.date===closed.payDate,"scope");
   const columns=new Set<string>();
   let gross=0n,withheld=0n;
@@ -163,8 +177,6 @@ export function compareTime(closed:ClosedTime,pay:PayCheck,office:string){
     takeHome:BigInt(closed.gross)-BigInt(pay.withheld)===BigInt(pay.net),
     methods:allocation&&pay.allocation==="matched"
   };
-  const names={regular:"基本給",paid:"有給手当",extra:"法定内残業手当",overtime:"残業手当",holiday:"法定休日手当",night:"深夜残業手当",absence:"欠勤控除"};
-  const expected=new Map(closed.lines.map(l=>[names[l.code]+(closed.basis==="monthly"?"(月給)":"(時給)"),l.yen]));
   const differences:string[]=[];
   for(const item of pay.populated.filter(p=>p.side==="earning")){
     if(expected.get(item.column)!==item.yen)differences.push(item.column);
