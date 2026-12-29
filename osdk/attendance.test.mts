@@ -116,3 +116,17 @@ test("reject unvalidated, wrong receipt, revoked permission and unauthorized exp
  const p=v();ok=false;await assert.rejects(book.apply(p.validationDigest),/access/);
  assert.throws(()=>book.export(),/access/);assert.equal(g.rows().length,0);
 });
+
+test("offline resource recomputes item and method checks independently",async()=>{
+ const {example,attendanceView}=await import("./attendance-view.mts");
+ const d=example(),c=timeClose(d.terms,d.sheet);
+ assert.equal(compareTime(c,d.pay.result,d.pay.office).matched,true);
+ d.pay.result.bank="221999";
+ assert.equal(compareTime(c,d.pay.result,d.pay.office).matched,false);
+ d.pay.result.populated[1].yen="14001";
+ assert.throws(()=>compareTime(c,d.pay.result,d.pay.office),/pay-totals/);
+ const spec=await attendanceView();
+ assert.equal(spec.sandboxPolicy,"allow-scripts");
+ assert.match(spec.htmlSource,/connect-src 'none'/);
+ assert.doesNotMatch(spec.htmlSource,/postMessage|fetch\(|localStorage|indexedDB|sessionStorage|<script[^>]+src=/i);
+});

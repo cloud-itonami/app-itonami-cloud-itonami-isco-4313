@@ -130,11 +130,29 @@ export function timeClose(terms:Terms,sheet:Submission) {
 function tallyBreak(s:Shift){return s.segments.reduce((n,p)=>n+(p.part==="break"?p.to-p.from:0),0);}
 
 export type ClosedTime=ReturnType<typeof timeClose>;
-export function compareTime(closed:ClosedTime,pay:{
+type PayCheck={
   contract:string;date:string;gross:string;withheld:string;net:string;allocation:string;
   attendance:{column:string;raw:string}[];populated:{column:string;side:string;yen:string}[];
-},office:string){
+  cash:string|null;bank:string|null;inKind:string|null;
+};
+export function compareTime(closed:ClosedTime,pay:PayCheck,office:string){
   check(office===closed.office && closed.contract===pay.contract && pay.date===closed.payDate,"scope");
+  const columns=new Set<string>();
+  let gross=0n,withheld=0n;
+  const read=(s:string)=>{
+    check(typeof s==="string" && /^(0|-?[1-9]\d{0,14})$/.test(s),"pay-amount");
+    return BigInt(s);
+  };
+  for(const p of pay.populated){
+    check(typeof p.column==="string" && !columns.has(p.column),"pay-column");
+    columns.add(p.column);
+    if(p.side==="earning")gross+=read(p.yen);
+    else {check(p.side==="deduction"&&!/\((月給|時給|日給)\)$/.test(p.column),"pay-side");withheld+=read(p.yen);}
+  }
+  check(gross===read(pay.gross)&&withheld===read(pay.withheld)&&gross-withheld===read(pay.net),"pay-totals");
+  const methods=[pay.cash,pay.bank,pay.inKind];
+  const allocation=methods.every(v=>v!==null&&read(v)>=0n) &&
+    methods.reduce<bigint>((n,v)=>n+read(v!),0n)===read(pay.net);
   const fields=attendanceFields(pay.attendance);
   const value=(c:string)=>fields.find(f=>f.column===c)?.amount;
   const hours=value("総労働時間"),days=value("出勤日数");
@@ -143,7 +161,7 @@ export function compareTime(closed:ClosedTime,pay:{
     days:days==null?null:days===closed.totals.days*100,
     gross:closed.gross===pay.gross,
     takeHome:BigInt(closed.gross)-BigInt(pay.withheld)===BigInt(pay.net),
-    methods:pay.allocation==="matched"
+    methods:allocation&&pay.allocation==="matched"
   };
   const names={regular:"基本給",paid:"有給手当",extra:"法定内残業手当",overtime:"残業手当",holiday:"法定休日手当",night:"深夜残業手当",absence:"欠勤控除"};
   const expected=new Map(closed.lines.map(l=>[names[l.code]+(closed.basis==="monthly"?"(月給)":"(時給)"),l.yen]));
