@@ -799,7 +799,7 @@
                                             (get-in d [:line/figure :figure/amount])]))
                                 [:income-tax-withheld :health-insurance-withheld
                                  :care-insurance-withheld :employees-pension-withheld
-                                 :employment-insurance-withheld])
+                                 :employment-insurance-withheld :resident-tax-withheld])
                                {:gross (get-in r [:meisai :meisai/gross :figure/amount])
                                 :net (get-in r [:meisai :meisai/net :figure/amount])
                                 :currency "JPY"})})

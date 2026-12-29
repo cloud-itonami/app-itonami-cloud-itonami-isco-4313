@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readResults, standard, type Control } from "./monthly-results.mts";
+import { previewJournal } from "./payroll-journal.mts";
 import { monthlyHistory, type PayrollGraph } from "./payroll-history.mts";
 
 const scope={office:"fixture",month:"2026-08"};
@@ -93,4 +94,32 @@ test("an adjustment or recorded zero outside the legacy six lines never disappea
   await book.record(v.digest);
   assert.match(book.ledger().json,/年調過不足税額/);
   assert.throws(()=>book.comparisonCsv(),/unsupported/);
+});
+
+test("a mismapped, held, partial or wrong-company payslip cannot be passed to accounting",()=>{
+  const posting={...scope,contract:"c-fixture-1",postingDate:"2026-08-25",number:"1"};
+  const accounts={wages:"給料",incomeTax:"所得税",socialInsurance:"社会保険",employmentInsurance:"雇用保険",
+    residentTax:"住民税",payable:"未払"};
+  const f=(amount:number)=>({amount,provenance:"declared"});
+  const deductions={"income-tax-withheld":f(6000),"health-insurance-withheld":f(14000),
+    "care-insurance-withheld":f(2500),"employees-pension-withheld":f(25620),
+    "employment-insurance-withheld":f(1680),"resident-tax-withheld":f(8200)};
+  const slip={document_type:"payslip",employer_id:scope.office,contract_id:posting.contract,
+    period:scope.month,currency:"JPY",disposition:"commit",gross:f(280000),deduction_total:f(58000),net:f(222000),deductions};
+  const request={op:"draft-entry","source-doc":posting.contract,memo:"payroll 2026-08",
+    lines:[280000,6000,42120,1680,8200,222000].map((amount,i)=>({
+      side:i===0?"dr":"cr",account:Object.values(accounts)[i],amount,currency:"JPY"}))};
+  const draft=previewJournal(posting,accounts,slip,request,()=>true);
+  assert.equal(draft.state,"draft");
+  assert.equal(draft.csv.trimEnd().split("\r\n").length,7);
+  assert.doesNotMatch(draft.csv,/fixture/);
+  assert.throws(()=>previewJournal(posting,accounts,slip,request,()=>false),/access/);
+  for(const bad of [{...slip,employer_id:"other"},{...slip,disposition:"hold"},
+    {...slip,deductions:{...deductions,"x":f(1)}},{...slip,gross:f(1)},
+    {...slip,deductions:{...deductions,"resident-tax-withheld":{amount:8200,provenance:"unknown"}}}])
+    assert.throws(()=>previewJournal(posting,accounts,bad,request,()=>true));
+  const changed=structuredClone(request);
+  changed.lines[1].amount++; changed.lines[4].amount--;
+  assert.throws(()=>previewJournal(posting,accounts,slip,changed,()=>true),/detail/);
+  assert.throws(()=>previewJournal(posting,{...accounts,residentTax:"別科目"},slip,request,()=>true),/detail/);
 });

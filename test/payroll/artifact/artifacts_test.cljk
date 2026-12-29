@@ -283,3 +283,10 @@
     (is (str/includes? (daicho/->csv [r]) "住民税"))
     (is (str/includes? (daicho/->csv [r]) (str "," f/resident-tax ",")))
     (is (str/includes? (daicho/->json [r]) "\"resident-tax\""))))
+
+(deftest payslip-json-includes-every-deduction-on-the-slip
+  (let [m (clean-meisai)
+        json (payslip/->json (slip m))]
+    (is (= payslip/json-line-order (mapv :line/key (:meisai/deductions m))))
+    (is (str/includes? json "\"resident-tax-withheld\""))
+    (is (str/includes? json (str "\"amount\":" f/resident-tax)))))

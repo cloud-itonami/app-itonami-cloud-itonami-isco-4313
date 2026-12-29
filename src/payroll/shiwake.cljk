@@ -6,7 +6,7 @@
   books owe.** `cloud-itonami-isco-4311` owns the ledger; this namespace
   produces the value that actor accepts at `POST /api/entry`.
 
-  ## Three lines, not two
+  ## Split payroll credits
 
   An expense claim is one debit and one credit. Payroll is not: the gross
   wage is an expense, and it splits on the credit side into what the employee
@@ -17,10 +17,11 @@
   貸方  預り金             income tax withheld  ← 所得税法 第百八十三条第一項
   貸方  社会保険料預り金   健康保険 + 介護保険 + 厚生年金
   貸方  雇用保険料預り金   雇用保険
+  貸方  住民税預り金       住民税（通知額）
   貸方  未払金             net
   ```
 
-  Five lines once 社会保険 exists, and the two new credits are TWO because
+  The two insurance credits use distinct accounts because
   they are owed to different creditors under different regimes: 健保法
   第百六十一条第二項 and 厚年法 第八十二条第二項 make the employer liable to
   the insurer month by month, while 労働保険徴収法 collects 労働保険料 for a
@@ -54,7 +55,7 @@
   `payroll.shakai-hoken` answers `:not-covered` for it. This namespace cannot
   tell that nil from the nil that means somebody forgot, because it reads a
   run and not a verdict. It does not have to: **the identity catches it.**
-  `gross = 所得税 + 社会保険 + 雇用保険 + net` fails the moment a contribution
+  `gross = 所得税 + 社会保険 + 雇用保険 + 住民税 + net` fails the moment a contribution
   that was actually deducted is missing here, and the run is `:unusable-run`
   rather than an entry that balances by having lost the difference.
 
@@ -86,10 +87,10 @@
   has to look at — and an unapproved payroll run is the one somebody must.
 
   `mapping` is `{:wages a :withholding a :payable a}`, plus
-  `:social-insurance` and `:employment-insurance` when the run has those
+  `:social-insurance`, `:employment-insurance` and `:resident-tax` when the run has those
   contributions. The first three are all-or-none: a half-filled mapping is no
   mapping, since an entry missing one line balances by having lost it. The
-  last two are required exactly when their line would be non-zero — demanding
+  last three are required exactly when their line would be non-zero — demanding
   them from a run with no social insurance would refuse entries this
   namespace produced correctly before 社会保険 existed, and pre-mapping an
   account for a liability that never arises is how a chart of accounts fills
@@ -97,8 +98,9 @@
   [{:keys [disposition run] :as _committed} mapping]
   (let [{:keys [contract-id period gross net income-tax-withheld currency
                 health-insurance-withheld care-insurance-withheld
-                employees-pension-withheld employment-insurance-withheld]} run
-        {:keys [wages withholding payable social-insurance employment-insurance]} mapping
+                employees-pension-withheld employment-insurance-withheld
+                resident-tax-withheld]} run
+        {:keys [wages withholding payable social-insurance employment-insurance resident-tax]} mapping
         blank? #(str/blank? (str %))
         ;; nil is absent, not malformed — see the docstring. A PRESENT value
         ;; that is not a non-negative number is malformed and is caught by the
@@ -115,7 +117,8 @@
         si-parts [health-insurance-withheld care-insurance-withheld
                   employees-pension-withheld]
         si-total (reduce + 0 (map present si-parts))
-        ei-total (present employment-insurance-withheld)]
+        ei-total (present employment-insurance-withheld)
+        resident (present resident-tax-withheld)]
     (cond
       (not= :commit disposition)
       {:shiwake/status :not-approved :shiwake/disposition disposition}
@@ -126,6 +129,10 @@
                          "non-negative numbers; got "
                          (pr-str {:gross gross :net net
                                   :income-tax-withheld income-tax-withheld}))}
+
+      (and (some? resident-tax-withheld) (not (amount? resident-tax-withheld)))
+      {:shiwake/status :unusable-run
+       :shiwake/why "resident-tax-withheld must be a non-negative amount when present"}
 
       (not (every? #(or (nil? %) (amount? %))
                    (conj si-parts employment-insurance-withheld)))
@@ -144,11 +151,12 @@
       ;; from figures that do not satisfy it would be unbalanced -- which
       ;; 4311 would refuse, but by then the reason would be a currency-level
       ;; arithmetic message rather than "this run's figures disagree".
-      (not= gross (+ income-tax-withheld si-total ei-total net))
+      (not= gross (+ income-tax-withheld si-total ei-total resident net))
       {:shiwake/status :unusable-run
        :shiwake/why (str "gross " gross " ≠ 所得税 " income-tax-withheld
                          " + 社会保険 " si-total
                          " + 雇用保険 " ei-total
+                         " + 住民税 " resident
                          " + net " net)}
 
       (or (blank? wages) (blank? withholding) (blank? payable))
@@ -169,6 +177,10 @@
                          ":employment-insurance account is mapped; 労働保険料 "
                          "is collected for a 保険年度 and is a different "
                          "liability from the monthly 社会保険料")}
+
+      (and (pos? resident) (blank? resident-tax))
+      {:shiwake/status :no-mapping
+       :shiwake/why "住民税 requires a mapped :resident-tax account"}
 
       (blank? contract-id)
       {:shiwake/status :unusable-run
@@ -199,6 +211,9 @@
                  (pos? ei-total)
                  (conj {:side :cr :account employment-insurance
                         :amount ei-total :currency currency})
+                 (pos? resident)
+                 (conj {:side :cr :account resident-tax
+                        :amount resident :currency currency})
                  true
                  (conj {:side :cr :account payable :amount net :currency currency}))}})))
 
