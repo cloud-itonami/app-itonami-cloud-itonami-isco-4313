@@ -123,3 +123,27 @@ test("a mismapped, held, partial or wrong-company payslip cannot be passed to ac
   assert.throws(()=>previewJournal(posting,accounts,slip,changed,()=>true),/detail/);
   assert.throws(()=>previewJournal(posting,{...accounts,residentTax:"別科目"},slip,request,()=>true),/detail/);
 });
+
+test("restored history checks pay terms only with comparison and documentary access",async()=>{
+  const client=graph();
+  const schema={...layout,earnings:["基本給(月給)","固定残業手当（みなし）(月給)"]};
+  const controls=[{...control,items:{...control.items,"基本給(支給)":"250000","固定残業手当（みなし）(支給)":"30000"}}];
+  const data={...file,csv:file.csv.replace("基本給(時給)",schema.earnings[1]!).replace("280000,,","250000,30000,")};
+  const source=monthlyHistory(scope,schema,controls,client,()=>true);
+  const terms=[{office:scope.office,contract:control.contract,component:"fixed" as const,
+    document:"agreement-1",status:"approved" as const,basis:"work-period" as const,
+    from:"2026-07-01",through:"2026-07-31",amount:"30000",base:"250000"}];
+  const periods=new Map([[control.contract,{from:"2026-07-01",through:"2026-07-31"}]]);
+  const v=source.validate(data);
+  assert.throws(()=>source.reviewTerms(terms,periods,()=>true),/not-recorded/);
+  await source.record(v.digest);
+  let compare=false;
+  const book=monthlyHistory(scope,schema,controls,client,(_,op)=>op==="inspect"||op==="compare"&&compare);
+  assert.equal(book.validate(data).existing,true);
+  assert.throws(()=>book.reviewTerms(terms,periods,()=>true),/access/);
+  compare=true;
+  assert.throws(()=>book.reviewTerms(terms,periods,(_,__,___,doc)=>doc===null),/access/);
+  assert.deepEqual(book.reviewTerms(terms,new Map(),()=>true)[0]?.issues,["work-period-unknown"]);
+  assert.equal(book.reviewTerms(terms,periods,()=>true)[0]?.status,"item-agrees");
+  assert.equal(client.version(),"mock1");
+});

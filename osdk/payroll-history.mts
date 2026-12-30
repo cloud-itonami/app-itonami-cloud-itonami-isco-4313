@@ -1,3 +1,4 @@
+import { compareTerms, observePay, type Term } from "./pay-terms.mts";
 import { computeValidationDigest } from "./runtime.mts";
 import { collection, readResults, refuse, standard, type Control, type File, type Layout,
   type Period, type Result } from "./monthly-results.mts";
@@ -111,6 +112,14 @@ export function monthlyHistory(input:Period,layout:Layout,controls:readonly Cont
       const csv=asCsv([["支給日","契約参照","支給合計","控除合計","差引支給合計","現金支給額","振込支給額合計","現物支給額","支給方法の照合"],
         ...batch.results.map(r=>[r.date,r.contract,r.gross,r.withheld,r.net,r.cash??"",r.bank??"",r.inKind??"",r.allocation])]);
       return {csv,json:JSON.stringify({kind,scope,digest:batch.digest,statutoryForm:false,rows:batch.results})};
+    },
+    /** Read-only. Payroll comparison access never grants access to the evidence register.
+     * Supply actual service periods separately, never infer them from payday. */
+    reviewTerms(register:Term[],periods:ReadonlyMap<string,{from:string;through:string}>,
+                grant:Parameters<typeof compareTerms>[3]) {
+      const batch=recorded("compare");
+      const observations=batch.results.map(r=>observePay(scope.office,r,periods.get(r.contract)??null));
+      return compareTerms(scope.office,observations,register,grant);
     },
     comparisonCsv() {
       return comparisonFile(recorded("compare").results,roster);

@@ -17,7 +17,7 @@
     "validate": "pnpm run build-sdk && node cli.mts validate",
     "inspect": "pnpm run build-sdk && node cli.mts inspect",
     "typecheck": "pnpm run build-sdk && tsc --noEmit -p tsconfig.json",
-    "test": "pnpm run build-sdk && node --test osdk.test.mts payroll-history.test.mts",
+    "test": "pnpm run build-sdk && node --test osdk.test.mts payroll-history.test.mts attendance.test.mts pay-terms.test.mts fixed-review.test.mts new-pay.test.mts",
     "check": "pnpm run verify-sdk && pnpm run typecheck && pnpm run test"
   },
   "dependencies": {
