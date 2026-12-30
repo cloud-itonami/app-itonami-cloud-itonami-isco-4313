@@ -1,3 +1,5 @@
+import {payWorkAssignment} from "./new-pay-assignment.mts";
+import {computeValidationDigest as hash} from "./runtime.mts";
 import {strict as assert} from "node:assert";
 import test from "node:test";
 import {attendanceBook} from "./attendance-book.mts";
@@ -51,7 +53,7 @@ async function fixture(){
   const pay=(principal:string,member=principal)=>newPayBook({actor:{principal,member},ledger,time:time(principal),
     approvedInstruction:()=>({unit:"unit-1",accounts:sampleChart,number:"1",plan:x.plan}),
     authorize:q=>allowed&&(q.op==="inspect"||q.op==="release"||q.mode==="VALIDATE_ONLY"||!!q.validationDigest)});
-  return {x,ledger,submit,approve,pay,revoke(){allowed=false;},noTime(){calc=false;}};
+  return {x,ledger,submit,approve,pay,time,revoke(){allowed=false;},noTime(){calc=false;}};
 }
 test("approval is separate, stale proposals fail, the approved slip reconciles to an unposted journal",async()=>{
   const f=await fixture(),a=f.pay("maker"),b=f.pay("reviewer");
@@ -84,4 +86,34 @@ test("rechecks grants at the durable write and rejects a late second author",asy
   f.ledger.intercept(f.revoke);
   await assert.rejects(b.apply(b.validate("approve").validationDigest),/revoked/);
   assert.equal(f.ledger.rows().length,1);
+});
+
+test("directory pins the operator, contract, instruction and attendance through commit and exposes no release",async()=>{
+  const f=await fixture();await f.approve(await f.submit());
+  const time=f.time("maker"),actor={principal:"p-maker",member:"m-maker"};
+  const order={unit:"unit-1",accounts:sampleChart,number:"1",plan:f.x.plan};
+  const {terms,approval}=time.approvedForPay();
+  const h:Host={time,ledger:f.ledger,actor,approvedInstruction:()=>order,authorize:q=>q.op!=="release"};
+  const binding={...actor,owner:terms.office,ledger:"books",contract:terms.contract,payDate:terms.payDate,
+    attendance:approval,instruction:hash({order,terms}),revision:"f".repeat(64),journalPin:"a".repeat(64),
+    action:"propose" as const,expiresAt:Date.now()+60000};
+  let issued:typeof binding|null=binding;
+  const issue=()=>payWorkAssignment(h,()=>issued);
+  const desk=issue()!;
+  assert.throws(()=>desk.open({...actor,member:"other"},()=>true));
+  const view=desk.open(actor,()=>true);
+  assert(!("release" in view));
+  assert.throws(()=>desk.open(actor,()=>false).validate("propose"));
+  const plan=view.validate("propose");
+  f.ledger.intercept(()=>{issued=null;});
+  await assert.rejects(view.apply(plan.validationDigest));
+  assert.equal(f.ledger.rows().length,0);
+  issued={...binding};
+  assert(!desk.active(binding));
+  const next=issue()!;
+  order.plan.deductions.所得税="6001";
+  assert(!next.active(binding));assert.equal(issue(),null);
+  order.plan.deductions.所得税="6000";
+  const fresh=issue()!;
+  await f.submit();assert(!fresh.active(binding));assert.equal(issue(),null);
 });
