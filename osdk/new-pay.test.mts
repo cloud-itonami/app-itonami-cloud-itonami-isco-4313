@@ -52,7 +52,7 @@ async function fixture(contract="c1"){
     return receipt.topic;
   };
   const approve=async(subject:string)=>manager.apply(manager.validate({action:"approve",subject}).validationDigest);
-  const pay=(principal:string,member=principal)=>newPayBook({actor:{principal,member},ledger,time:time(principal),
+  const pay=(principal:string,member=principal,correction?:Host["correction"])=>newPayBook({correction,actor:{principal,member},ledger,time:time(principal),
     approvedInstruction:()=>({unit:"unit-1",accounts:sampleChart,number:"1",plan:x.plan}),
     authorize:q=>allowed&&(q.op==="inspect"||q.op==="release"||q.mode==="VALIDATE_ONLY"||!!q.validationDigest)});
   return {x,ledger,submit,approve,pay,time,revoke(){allowed=false;},noTime(){calc=false;}};
@@ -140,16 +140,19 @@ test("returns require an independent reviewer, explicit reason, and a change to 
   f.x.plan.revision="just-a-label";
   assert.equal(maker.overview().state,"returned");
   assert.throws(()=>maker.validate("propose"),/pay-repeat/);
-  f.x.plan.deductions.所得税="6100";
-  assert.equal(maker.overview().state,"revised");
-  await maker.apply(maker.validate("propose").validationDigest);
+  const bytes=correctionBytes(form(f));
+  const evidence={read:()=>bytes,authorize:()=>true};
+  const amended=f.pay("maker","maker",evidence),check=f.pay("reviewer","reviewer",evidence);
+  f.x.plan=correctedPlan(f.x.plan,bytes).plan;
+  assert.equal(amended.overview().state,"revised");
+  await amended.apply(amended.validate("propose").validationDigest);
   f.x.plan.deductions.所得税="6000";
   assert.equal(maker.overview().reason,"deductions");
   assert.throws(()=>maker.validate("propose"),/pay-repeat/);
   f.x.plan.deductions.所得税="6100";
-  await reviewer.apply(reviewer.validate("approve").validationDigest);
-  assert.equal(reviewer.overview().state,"approved");
-  assert.equal(reviewer.release().packet.slip.net.amount,236300);
+  await check.apply(check.validate("approve").validationDigest);
+  assert.equal(check.overview().state,"approved");
+  assert.equal(check.release().packet.slip.net.amount,236300);
   assert.deepEqual(f.ledger.rows().map(e=>e.value),["propose","return","propose","approve"]);
 });
 
@@ -221,4 +224,129 @@ test("reordering properties or relabeling the source cannot resolve a pay terms 
   await maker.apply(maker.validate("propose").validationDigest);
   await checker.apply(checker.validate("approve").validationDigest);
   assert.equal(checker.release().packet.slip.gross.amount,295000);
+});
+
+import {deductionLabels} from "./new-pay.mts";
+import {correctedPlan,correctionBytes,readCorrection} from "./new-pay-correction.mts";
+
+function form(f:Awaited<ReturnType<typeof fixture>>,income="6100",resident="8200"){
+  const {office,contract,payDate,deductions}=f.x.plan;
+  return {office,contract,payDate,document:"amendment-a",previous:f.ledger.rows().at(-1)!.topic,
+    lines:deductionLabels.map(column=>({column,before:deductions[column],
+      after:column==="所得税"?income:column==="住民税"?resident:deductions[column]}))};
+}
+async function returned(){
+  const f=await fixture(),a=f.pay("maker"),b=f.pay("checker");
+  await f.approve(await f.submit());await a.apply(a.validate("propose").validationDigest);
+  await b.apply(b.validate("return","deductions").validationDigest);
+  return f;
+}
+
+test("require exact company, contract, date, prior amounts and one canonical row per deduction",async()=>{
+  const f=await returned(),entry=form(f),bytes=correctionBytes(entry);
+  const {plan}=f.x;
+  for(const field of ["contract","office","payDate"]){
+    assert.throws(()=>readCorrection(bytes,{...plan,[field]:"other"}));
+  }
+  for(const line of [{before:"6001"},{after:"6,100"},{after:""},{after:"06000"},{after:"-1"},{after:"=10"}]){
+    assert.throws(()=>correctedPlan(plan,correctionBytes({...entry,lines:entry.lines.map((r,i)=>i?r:{...r,...line})})));
+  }
+  assert.throws(()=>correctionBytes(form(f,"6000")));
+  assert.deepEqual(readCorrection(Buffer.from(bytes),plan),readCorrection(bytes,plan));
+  assert.throws(()=>readCorrection(new Int8Array(bytes) as unknown as Uint8Array,plan));
+  const data=new TextDecoder().decode(bytes),lines=data.split("\n");
+  for(const bad of [data+"\n",data.replace("所得税","住民税"),data.replace("6100","6.1e3"),data.replace("厚生年金保険料",""),
+    data.replace("c1","c2"),data.replace("訂正元",""),data.replace(lines[3],lines[2]),data.replace(lines[4],"")])
+    assert.throws(()=>readCorrection(new TextEncoder().encode(bad),plan));
+  assert.throws(()=>readCorrection(new Uint8Array(5000),plan));
+});
+test("re-entering a changed deduction needs its own register and a matching returned ledger record",async()=>{
+  const f=await returned(),change=form(f),raw=correctionBytes(change);
+  f.x.plan=correctedPlan(f.x.plan,raw).plan;
+  assert.throws(()=>f.pay("maker").validate("propose"),/pay-correction/);
+  for(const entry of [{...change,previous:"0".repeat(64)},
+    {...change,lines:change.lines.map((r,i)=>i?r:{...r,before:"6001"})},
+    {...change,lines:change.lines.map((r,i)=>i?r:{...r,after:"6200"})}]){
+    const a=f.pay("maker","maker",{read:()=>correctionBytes(entry),authorize:()=>true});
+    assert.throws(()=>a.validate("propose"),/pay-correction/);
+  }
+  assert.equal(f.ledger.rows().length,2);
+});
+test("deduction authority is separate and still required at the final guarded replace",async()=>{
+  const f=await returned(),entry=form(f);
+  let bytes=correctionBytes(entry),live=false;
+  const {plan,sha256}=correctedPlan(f.x.plan,bytes);f.x.plan=plan;
+  const desk=f.pay("maker","maker",{read:()=>bytes,authorize:q=>live&&q.member==="maker"&&q.principal==="maker"&&
+    q.previous===entry.previous&&q.document===entry.document&&q.correctionSha===sha256});
+  assert.throws(()=>desk.validate("propose"),/pay-access/);live=true;
+  const first=desk.validate("propose");
+  bytes=correctionBytes({...entry,document:"other"});
+  await assert.rejects(desk.apply(first.validationDigest),/pay-stale/);
+  bytes=correctionBytes(entry);
+  const second=desk.validate("propose");
+  f.ledger.intercept(()=>{live=false;});
+  await assert.rejects(desk.apply(second.validationDigest),/revoked/);
+  assert.equal(f.ledger.rows().length,2);
+});
+test("even offsetting corrections require both approvals and replay of the same register at release",async()=>{
+  const f=await returned(),entry=form(f,"6200","8000"),bytes=correctionBytes(entry);
+  const correction={read:()=>bytes,authorize:()=>true};
+  f.x.plan=correctedPlan(f.x.plan,bytes).plan;
+  const a=f.pay("maker","maker",correction),b=f.pay("checker","checker",correction);
+  const amendment=a.validate("propose");
+  assert.equal(amendment.withheld,"58000");
+  await a.apply(amendment.validationDigest);
+  assert.throws(()=>a.validate("approve"));assert.throws(()=>f.pay("checker").validate("approve"));
+  const approval=b.validate("approve");assert.deepEqual(approval.correction,amendment.correction);
+  await b.apply(approval.validationDigest);
+  assert.equal(b.release().packet.slip.net.amount,236400);
+  assert.throws(()=>f.pay("auditor").release());
+  assert.throws(()=>f.pay("auditor","auditor",{read:()=>bytes,authorize:q=>q.op!=="release"}).release());
+  assert.throws(()=>f.pay("auditor","auditor",{read:()=>correctionBytes({...entry,document:"other"}),authorize:()=>true}).release());
+});
+test("the directory pins the exact register across a refreshed assignment",async()=>{
+  const f=await returned(),entry=form(f);let bytes=correctionBytes(entry);
+  const {plan,sha256}=correctedPlan(f.x.plan,bytes);
+  const time=f.time("maker"),order={unit:"unit-1",number:"1",accounts:sampleChart,plan};
+  const {approval:attendance,terms}=time.approvedForPay();
+  const actor={principal:"maker",member:"maker"};
+  const host={time,actor,ledger:f.ledger,approvedInstruction:()=>order,authorize:()=>true,
+    correction:{read:()=>bytes,authorize:()=>true}};
+  const b={...actor,owner:terms.office,contract:terms.contract,payDate:terms.payDate,attendance,ledger:"books",
+    instruction:hash({order,terms}),action:"propose" as const,expiresAt:Date.now()+60000,
+    revision:"e".repeat(64),journalPin:"a".repeat(64),correctionSha:sha256};
+  assert.equal(payWorkAssignment(host,()=>({...b,correctionSha:undefined})),null);
+  assert.equal(payWorkAssignment({...host,correction:undefined},()=>b),null);
+  const slot=payWorkAssignment(host,()=>b)!;
+  assert.equal(slot.overview().state,"revised");
+  const session=slot.open(actor,()=>true),p=session.validate("propose");
+  bytes=correctionBytes({...entry,document:"another"});
+  assert(!slot.active(b));await assert.rejects(session.apply(p.validationDigest));
+});
+
+test("legacy proposals without a per-item digest can be reviewed unchanged, never used as an unknown correction baseline",async()=>{
+  const f=await fixture(),maker=f.pay("maker"),checker=f.pay("checker");
+  await f.approve(await f.submit());
+  await maker.apply(maker.validate("propose").validationDigest);
+  const [{collection,...r}]=f.ledger.rows(),e=JSON.parse(r.payload);
+  delete e.parts;
+  await f.ledger.replace(collection,[{...r,payload:JSON.stringify(e),topic:hash({scope:collection,e})}],f.ledger.version());
+  f.x.plan.deductions.所得税="6100";f.x.plan.deductions.住民税="8100";
+  assert.throws(()=>maker.validate("propose"),/pay-correction/);
+  f.x.plan.deductions.所得税="6000";f.x.plan.deductions.住民税="8200";
+  await checker.apply(checker.validate("approve").validationDigest);
+  assert.equal(checker.release().packet.slip.net.amount,236400);
+});
+test("a second amendment is tied to the latest approval, including the prior revised amounts",async()=>{
+  const f=await returned();
+  for(const value of ["6100","6200"]){
+    const file=correctionBytes(form(f,value));
+    const correction={read:()=>file,authorize:()=>true};
+    f.x.plan=correctedPlan(f.x.plan,file).plan;
+    const a=f.pay("maker","maker",correction),b=f.pay("checker","checker",correction);
+    await a.apply(a.validate("propose").validationDigest);
+    await b.apply(b.validate("approve").validationDigest);
+    assert.equal(b.release().packet.slip.net.amount,242400-Number(value));
+  }
+  assert.equal(f.ledger.rows().length,6);
 });

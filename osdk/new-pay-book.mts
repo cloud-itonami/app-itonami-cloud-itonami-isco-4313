@@ -5,6 +5,7 @@ import {collection,refuse} from "./monthly-results.mts";
 import {previewJournal,type Accounts,type Payslip} from "./payroll-journal.mts";
 import type {PayrollGraph} from "./payroll-history.mts";
 import type {attendanceBook} from "./attendance-book.mts";
+import {readCorrection,checkTransition,type DeductionChange} from "./new-pay-correction.mts";
 import {calculatePay,deductionLabels,type PayPlan} from "./new-pay.mts";
 
 type Instruction={unit:string;number:string;accounts:Accounts;plan:PayPlan};
@@ -12,19 +13,23 @@ export type ReturnReason="attendance"|"terms"|"deductions";
 const reasons:ReturnReason[]=["attendance","terms","deductions"];
 type Operation="return"|"inspect"|"propose"|"approve"|"release";
 type Grant={key:string;op:Operation;mode:"read"|"VALIDATE_ONLY"|"VALIDATE_AND_EXECUTE";
-  attendance:string;instruction:string;subject:string;validationDigest?:string;draft?:string};
+  attendance:string;instruction:string;subject:string;correctionSha?:string;validationDigest?:string;draft?:string};
 type Actor={principal:string;member:string};
 type Host={
   actor:Actor;
   // Trusted sources, rechecked on every action. A plan reference includes
   // the calendar, contract, six explicit deductions and ledger mapping.
+  correction?:{
+    read:()=>Uint8Array;
+    authorize:(request:Readonly<Grant&Actor&{document:string;previous:string;correctionSha:string}>)=>boolean;
+  };
   time:Pick<ReturnType<typeof attendanceBook>,"approvedForPay">;
   approvedInstruction:()=>Instruction;
   authorize:(grant:Readonly<Grant>)=>boolean;
   ledger:Pick<PayrollGraph,"rows"|"version">&{
     replace:(...args:[...Parameters<PayrollGraph["replace"]>,guard:()=>boolean])=>Promise<string>};
 };
-type Event={op:"propose"|"approve"|"return";reason?:ReturnReason;parts?:Record<ReturnReason,string>;actor:Actor;subject:string;attendance:string;instruction:string;
+type Event={correction?:DeductionChange;op:"propose"|"approve"|"return";reason?:ReturnReason;parts?:Record<ReturnReason,string>;actor:Actor;subject:string;attendance:string;instruction:string;
   previous:string|null;gross:string;withheld:string;net:string};
 const valid=(v:string)=>typeof v==="string"&&/^[a-z][a-z0-9-]{0,47}$/.test(v);
 const pin=(v:string)=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
@@ -60,6 +65,7 @@ function audit(scope:string,ledger:Host["ledger"]){
         values.add(e.parts![k]);rejected.set(k,values);
       }
     }else if(e.op!=="propose"||last?.subject===e.subject||unresolved(e))refuse("pay-chain");
+    checkTransition(scope,last,previous,e);
     previous=r.topic;last=e;
   }
   return {records,previous,last,unresolved};
@@ -67,7 +73,8 @@ function audit(scope:string,ledger:Host["ledger"]){
 const mapping=["income-tax-withheld","health-insurance-withheld","care-insurance-withheld",
   "employees-pension-withheld","employment-insurance-withheld","resident-tax-withheld"];
 export function newPayBook(host:Host){
-  const {ledger,time,approvedInstruction,authorize}=host;
+  const {ledger,time,approvedInstruction,authorize,correction:register}=host;
+  const read=register?.read,grant=register?.authorize;
   const actor={principal:host.actor.principal,member:host.actor.member};
   if(!valid(actor.member)||!valid(actor.principal))refuse("pay-actor");
   const source=()=>{
@@ -83,7 +90,10 @@ export function newPayBook(host:Host){
     const {pay,audit:review,closed}=calculatePay({terms,sheet,plan});
     const {gross,withheld,net}=pay.result;
     const instruction=hash({order,terms});
-    const subject=hash({key,instruction,attendance,pay});
+    const correction=register?readCorrection(register.read(),plan):undefined;
+    if(correction&&deductionLabels.some((k,i)=>plan.deductions[k]!==correction.lines[i].after))refuse("pay-correction");
+    const proof=correction?{correction}:{};
+    const subject=hash({key,instruction,attendance,pay,...proof});
     const parts={
       attendance:hash({days:sheet.days.map(d=>[d.day,d.paid,d.absent,
         d.segments.map(x=>[x.from,x.to,x.part,x.night])])}),
@@ -93,14 +103,18 @@ export function newPayBook(host:Host){
         register:plan.register.map(t=>[t.amount,t.base,t.basis,t.from,t.through,[...t.included].sort()])}),
       deductions:hash({values:deductionLabels.map(k=>plan.deductions[k])})
     };
-    return {key,order,terms,sheet,month,pay,review,closed,summary:{subject,attendance,instruction,gross,withheld,net,parts}};
+    return {key,order,terms,sheet,month,pay,review,closed,summary:{subject,attendance,instruction,gross,withheld,net,parts,...proof}};
   };
   type Source=ReturnType<typeof source>;
   const bound=()=>host.ledger===ledger&&host.time===time&&host.approvedInstruction===approvedInstruction&&
-    host.authorize===authorize&&host.actor.principal===actor.principal&&host.actor.member===actor.member;
+    host.authorize===authorize&&host.correction===register&&register?.read===read&&register?.authorize===grant&&
+    host.actor.principal===actor.principal&&host.actor.member===actor.member;
   function permit(s:Source,op:Operation,mode:Grant["mode"],validationDigest?:string,draft?:string){
-    const {attendance,instruction,subject}=s.summary;
-    if(!bound()||authorize(Object.freeze({key:s.key,op,mode,attendance,instruction,subject,validationDigest,draft}))!==true||
+    const {attendance,instruction,subject,correction}=s.summary;
+    const request=Object.freeze({key:s.key,op,mode,attendance,instruction,subject,validationDigest,draft,correctionSha:correction?.sha256});
+    if(!bound()||authorize(request)!==true||
+      (correction&&register?.authorize(Object.freeze({...request,...actor,document:correction.document,
+        previous:correction.previous,correctionSha:correction.sha256}))!==true)||
       !bound()||source().summary.subject!==subject)refuse("pay-access");
   }
   let pending:{s:Source;event:Event;head:string|null;digest:string}|undefined,busy=false;
@@ -111,6 +125,7 @@ export function newPayBook(host:Host){
     permit(s,"inspect","read");
     if(head!==ledger.version())refuse("pay-head");
     const reason=unresolved(s.summary);
+    if(!reason)checkTransition(s.key,last,previous,s.summary);
     const state=!last?"ready":reason?"returned":
       last.subject!==s.summary.subject?"revised":last.op==="approve"?"approved":"pending";
     return {state,reason:reason??last?.reason??null,previous,subject:s.summary.subject,head} as const;
@@ -126,6 +141,7 @@ export function newPayBook(host:Host){
       if(last?.op!=="propose"||!separate(last.actor,actor)||last.subject!==s.summary.subject)
         refuse("pay-review");
     }else if(last&&(last.subject===s.summary.subject||unresolved(s.summary)))refuse("pay-repeat");
+    checkTransition(s.key,last,previous,s.summary);
     const event={op,actor,...s.summary,previous,...(reason?{reason}:{})};
     const digest=hash({key:s.key,head,event});
     permit(s,op,"VALIDATE_ONLY",digest);
@@ -158,6 +174,7 @@ export function newPayBook(host:Host){
     const s=source();permit(s,"inspect","read");
     const {last,previous}=audit(s.key,ledger);
     if(last?.op!=="approve"||last.subject!==s.summary.subject||!previous)refuse("pay-unapproved");
+    checkTransition(s.key,last,previous,s.summary);
     const {plan,accounts,unit,number}=s.order,{office,contract,payDate}=s.terms;
     const {gross,net,withheld}=s.pay.result;
     const figure=(v:string,provenance="derived")=>({amount:Number(v),provenance});
