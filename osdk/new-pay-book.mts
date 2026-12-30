@@ -8,7 +8,9 @@ import type {attendanceBook} from "./attendance-book.mts";
 import {calculatePay,deductionLabels,type PayPlan} from "./new-pay.mts";
 
 type Instruction={unit:string;number:string;accounts:Accounts;plan:PayPlan};
-type Operation="inspect"|"propose"|"approve"|"release";
+export type ReturnReason="attendance"|"terms"|"deductions";
+const reasons:ReturnReason[]=["attendance","terms","deductions"];
+type Operation="return"|"inspect"|"propose"|"approve"|"release";
 type Grant={key:string;op:Operation;mode:"read"|"VALIDATE_ONLY"|"VALIDATE_AND_EXECUTE";
   attendance:string;instruction:string;subject:string;validationDigest?:string;draft?:string};
 type Actor={principal:string;member:string};
@@ -22,7 +24,7 @@ type Host={
   ledger:Pick<PayrollGraph,"rows"|"version">&{
     replace:(...args:[...Parameters<PayrollGraph["replace"]>,guard:()=>boolean])=>Promise<string>};
 };
-type Event={op:"propose"|"approve";actor:Actor;subject:string;attendance:string;instruction:string;
+type Event={op:"propose"|"approve"|"return";reason?:ReturnReason;parts?:Record<ReturnReason,string>;actor:Actor;subject:string;attendance:string;instruction:string;
   previous:string|null;gross:string;withheld:string;net:string};
 const valid=(v:string)=>typeof v==="string"&&/^[a-z][a-z0-9-]{0,47}$/.test(v);
 const pin=(v:string)=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
@@ -35,19 +37,32 @@ function row(scope:string,e:Event,index:number){
 function audit(scope:string,ledger:Host["ledger"]){
   const records=ledger.rows().sort((a,b)=>a.localId.localeCompare(b.localId));
   let previous:string|null=null,last:Event|undefined;
+  // Retain every unresolved reason across intervening proposals. A change
+  // followed by a rollback does not address the original return.
+  const rejected=new Map<ReturnReason,Set<string>>();
+  function unresolved(input:Pick<Event,"parts">){
+    return reasons.find(k=>rejected.has(k)&&(!input.parts||rejected.get(k)!.has(input.parts[k])));
+  }
   for(const [i,r] of records.entries()){
     const e=JSON.parse(r.payload) as Event;
     const expected=row(scope,e,i);
     if(r.collection!==scope||Object.entries(expected).some(([k,v])=>r[k as keyof typeof r]!==v)||
        e.previous!==previous||!valid(e.actor.member)||!valid(e.actor.principal)||!pin(e.subject)||
        !pin(e.attendance)||!pin(e.instruction)||BigInt(e.gross)!==BigInt(e.net)+BigInt(e.withheld))refuse("pay-chain");
-    if(e.op==="approve"){
+    if(e.parts!==undefined&&(!e.parts||!reasons.every(k=>pin(e.parts![k]))))refuse("pay-parts");
+    if(e.op==="return"?!e.parts||!reasons.includes(e.reason!):"reason" in e)refuse("pay-reason");
+    if(e.op==="approve"||e.op==="return"){
       if(!last||last.op!=="propose"||!separate(last.actor,e.actor)||
-        JSON.stringify({...e,actor:last.actor,op:last.op,previous:last.previous})!==JSON.stringify(last))refuse("pay-review");
-    }else if(e.op!=="propose"||last?.subject===e.subject)refuse("pay-chain");
+        JSON.stringify({...e,reason:undefined,parts:last.parts?e.parts:undefined,actor:last.actor,op:last.op,previous:last.previous})!==JSON.stringify(last))refuse("pay-review");
+      if(e.op==="approve")rejected.clear();
+      else{
+        const k=e.reason!,values=rejected.get(k)??new Set<string>();
+        values.add(e.parts![k]);rejected.set(k,values);
+      }
+    }else if(e.op!=="propose"||last?.subject===e.subject||unresolved(e))refuse("pay-chain");
     previous=r.topic;last=e;
   }
-  return {records,previous,last};
+  return {records,previous,last,unresolved};
 }
 const mapping=["income-tax-withheld","health-insurance-withheld","care-insurance-withheld",
   "employees-pension-withheld","employment-insurance-withheld","resident-tax-withheld"];
@@ -69,7 +84,16 @@ export function newPayBook(host:Host){
     const {gross,withheld,net}=pay.result;
     const instruction=hash({order,terms});
     const subject=hash({key,instruction,attendance,pay});
-    return {key,order,terms,sheet,month,pay,review,closed,summary:{subject,attendance,instruction,gross,withheld,net}};
+    const parts={
+      attendance:hash({days:sheet.days.map(d=>[d.day,d.paid,d.absent,
+        d.segments.map(x=>[x.from,x.to,x.part,x.night])])}),
+      terms:hash({basis:terms.basis,base:terms.base,calendar:terms.calendar,
+        effective:[terms.validFrom,terms.validThrough],rates:Object.entries(terms.rates).sort(),
+        leave:Object.entries(terms.leave).sort(),route:plan.route,
+        register:plan.register.map(t=>[t.amount,t.base,t.basis,t.from,t.through,[...t.included].sort()])}),
+      deductions:hash({values:deductionLabels.map(k=>plan.deductions[k])})
+    };
+    return {key,order,terms,sheet,month,pay,review,closed,summary:{subject,attendance,instruction,gross,withheld,net,parts}};
   };
   type Source=ReturnType<typeof source>;
   const bound=()=>host.ledger===ledger&&host.time===time&&host.approvedInstruction===approvedInstruction&&
@@ -80,21 +104,33 @@ export function newPayBook(host:Host){
       !bound()||source().summary.subject!==subject)refuse("pay-access");
   }
   let pending:{s:Source;event:Event;head:string|null;digest:string}|undefined,busy=false;
-  function validate(op:"propose"|"approve"){
-    if(busy||!["propose","approve"].includes(op))refuse("pay-busy");
-    pending=undefined;
+  function overview(){
+    if(busy)refuse("pay-busy");
     const s=source();permit(s,"inspect","read");
-    const head=ledger.version(),{last,previous,records}=audit(s.key,ledger);
+    const head=ledger.version(),{last,previous,unresolved}=audit(s.key,ledger);
+    permit(s,"inspect","read");
+    if(head!==ledger.version())refuse("pay-head");
+    const reason=unresolved(s.summary);
+    const state=!last?"ready":reason?"returned":
+      last.subject!==s.summary.subject?"revised":last.op==="approve"?"approved":"pending";
+    return {state,reason:reason??last?.reason??null,previous,subject:s.summary.subject,head} as const;
+  }
+  function validate(op:"propose"|"approve"|"return",reason?:ReturnReason){
+    pending=undefined;
+    if(busy||!["propose","approve","return"].includes(op))refuse("pay-busy");
+    if(op==="return"?!reasons.includes(reason!):reason!==undefined)refuse("pay-reason");
+    const s=source();permit(s,"inspect","read");
+    const head=ledger.version(),{last,previous,records,unresolved}=audit(s.key,ledger);
     if(records.length>=500||head!==ledger.version())refuse("pay-head");
-    if(op==="approve"){
+    if(op==="approve"||op==="return"){
       if(last?.op!=="propose"||!separate(last.actor,actor)||last.subject!==s.summary.subject)
         refuse("pay-review");
-    }else if(last?.subject===s.summary.subject)refuse("pay-repeat");
-    const event={op,actor,...s.summary,previous};
+    }else if(last&&(last.subject===s.summary.subject||unresolved(s.summary)))refuse("pay-repeat");
+    const event={op,actor,...s.summary,previous,...(reason?{reason}:{})};
     const digest=hash({key:s.key,head,event});
     permit(s,op,"VALIDATE_ONLY",digest);
     pending={s,event,head,digest};
-    return {validationDigest:digest,executionMode:"VALIDATE_ONLY",...structuredClone(s.summary),
+    return {reason,previous,head,validationDigest:digest,executionMode:"VALIDATE_ONLY",...structuredClone(s.summary),
       result:structuredClone(s.pay.result),closed:structuredClone(s.closed)};
   }
   async function apply(intent:string){
@@ -142,5 +178,5 @@ export function newPayBook(host:Host){
       instruction:s.summary.instruction,approval:previous};
     return {packet:{unit,input,slip,draft},review:s.review};
   }
-  return {validate,apply,release};
+  return {validate,apply,release,overview};
 }

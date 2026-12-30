@@ -39,8 +39,10 @@ test("missing or mismatched terms, unresolved cents, blank deductions and nonpos
   change(x=>{x.sheet.days[0].segments[3].to--;x.terms.rates.overtime="2300";});
   const sample=payExample();sample.plan.deductions.所得税="0";assert.equal(calculatePay(sample).pay.result.net,"242400");
 });
-async function fixture(){
+async function fixture(contract="c1"){
   const x=payExample(),timeLedger=storage(),ledger=storage();
+  x.terms.contract=x.sheet.contract=x.plan.contract=contract;
+  for(const row of x.plan.register)row.contract=contract;
   let allowed=true,calc=true;
   const time=(actor:string)=>attendanceBook(x.terms,actor,timeLedger,(_k,op)=>op!=="calculate"||calc);
   const maker=time("worker"),manager=time("manager");
@@ -116,4 +118,107 @@ test("directory pins the operator, contract, instruction and attendance through 
   order.plan.deductions.所得税="6000";
   const fresh=issue()!;
   await f.submit();assert(!fresh.active(binding));assert.equal(issue(),null);
+});
+
+import {monthlyPayWork,type MonthlyAssignment} from "./new-pay-month.mts";
+import type {PayAssignment} from "./new-pay-assignment.mts";
+
+test("returns require an independent reviewer, explicit reason, and a change to the returned inputs",async()=>{
+  const f=await fixture(),maker=f.pay("maker"),reviewer=f.pay("reviewer");
+  await f.approve(await f.submit());
+  await maker.apply(maker.validate("propose").validationDigest);
+  assert.equal(reviewer.overview().state,"pending");
+  assert.throws(()=>maker.validate("return","terms"),/pay-review/);
+  assert.throws(()=>reviewer.validate("return"),/pay-reason/);
+  assert.throws(()=>reviewer.validate("approve","terms"),/pay-reason/);
+  const pending=reviewer.validate("approve");
+  const other=f.pay("second");
+  await other.apply(other.validate("return","deductions").validationDigest);
+  await assert.rejects(reviewer.apply(pending.validationDigest),/pay-stale/);
+  assert.throws(()=>reviewer.release(),/unapproved/);
+  assert.throws(()=>reviewer.validate("approve"),/pay-review/);
+  f.x.plan.revision="just-a-label";
+  assert.equal(maker.overview().state,"returned");
+  assert.throws(()=>maker.validate("propose"),/pay-repeat/);
+  f.x.plan.deductions.所得税="6100";
+  assert.equal(maker.overview().state,"revised");
+  await maker.apply(maker.validate("propose").validationDigest);
+  f.x.plan.deductions.所得税="6000";
+  assert.equal(maker.overview().reason,"deductions");
+  assert.throws(()=>maker.validate("propose"),/pay-repeat/);
+  f.x.plan.deductions.所得税="6100";
+  await reviewer.apply(reviewer.validate("approve").validationDigest);
+  assert.equal(reviewer.overview().state,"approved");
+  assert.equal(reviewer.release().packet.slip.net.amount,236300);
+  assert.deepEqual(f.ledger.rows().map(e=>e.value),["propose","return","propose","approve"]);
+});
+
+async function monthFixture(){
+  const list=await Promise.all([fixture("c0"),fixture("c1")]);
+  const hosts=new Map<string,Host>();
+  const set={member:"maker",principal:"principal-a",owner:"test-pay",ledger:"books",
+    revision:"e".repeat(64),journalPin:"a".repeat(64),action:"propose" as const};
+  const entries:{unit:string;assignment:PayAssignment}[]=[];
+  for(const [index,f] of list.entries()){
+    const unit="unit-"+index,contract="c"+index;
+    const {terms,plan}=f.x;
+    await f.approve(await f.submit());
+    const time=f.time("maker"),order={unit,number:String(index+1),accounts:sampleChart,plan};
+    hosts.set(unit,{actor:{member:set.member,principal:set.principal},ledger:f.ledger,time,approvedInstruction:()=>order,authorize:()=>true});
+    entries.push({unit,assignment:{...set,contract,payDate:terms.payDate,attendance:time.approvedForPay().approval,
+      instruction:hash({order,terms}),expiresAt:Date.now()+60000}});
+  }
+  const roster:MonthlyAssignment={...set,month:"2026-08",entries};
+  const issue=(current=roster)=>monthlyPayWork(hosts,()=>current);
+  return {hosts,roster,list,issue};
+}
+
+test("monthly roster requires exact coverage and one owner, operator, period and role",async()=>{
+  const {hosts,roster,issue}=await monthFixture();
+  const [a,b]=roster.entries;
+  assert.deepEqual(issue()!.read().map(x=>x.state),["ready","ready"]);
+  assert.equal(issue({...roster,entries:[a]}),null);
+  assert.equal(issue({...roster,entries:[a,a]}),null);
+  for(const delta of [{contract:a.assignment.contract},{owner:"other"},{principal:"other"},{member:"other"},
+    {payDate:"2026-09-25"},{action:"approve" as const},{expiresAt:0},{instruction:"b".repeat(64)}])
+    assert.equal(issue({...roster,entries:[a,{...b,assignment:{...b.assignment,...delta}}]}),null);
+  const live=issue()!;
+  hosts.delete(b.unit);
+  assert(!live.valid());assert.throws(()=>live.read());assert.equal(issue(),null);
+});
+test("revoking another assignment during commit invalidates a retained monthly handle",async()=>{
+  const {hosts,issue,list}=await monthFixture();
+  const work=issue()!.rows[0].work;
+  const session=work.open(work.binding,()=>true);
+  const proposal=session.validate("propose");
+  list[0].ledger.intercept(()=>{hosts.delete("unit-1");});
+  await assert.rejects(session.apply(proposal.validationDigest));
+  assert.equal(list[0].ledger.rows().length,0);
+});
+
+test("renewing the time approval alone cannot resolve a returned shift",async()=>{
+  const f=await fixture(),maker=f.pay("maker"),checker=f.pay("reviewer");
+  await f.approve(await f.submit());
+  await maker.apply(maker.validate("propose").validationDigest);
+  await checker.apply(checker.validate("return","attendance").validationDigest);
+  await f.approve(await f.submit());
+  assert.throws(()=>maker.validate("propose"),/pay-repeat/);
+  f.x.sheet.days[0].segments.pop();
+  await f.approve(await f.submit());
+  await maker.apply(maker.validate("propose").validationDigest);
+  await checker.apply(checker.validate("approve").validationDigest);
+  assert.equal(checker.release().packet.slip.gross.amount,292000);
+});
+test("reordering properties or relabeling the source cannot resolve a pay terms return",async()=>{
+  const f=await fixture(),maker=f.pay("maker"),checker=f.pay("reviewer");
+  await f.approve(await f.submit());
+  await maker.apply(maker.validate("propose").validationDigest);
+  await checker.apply(checker.validate("return","terms").validationDigest);
+  f.x.plan.register=[Object.fromEntries(Object.entries(f.x.plan.register[0]).reverse()) as typeof f.x.plan.register[number]];
+  f.x.plan.register[0].document="another-copy";
+  assert.throws(()=>maker.validate("propose"),/pay-repeat/);
+  f.x.plan.register[0].amount="15000";
+  await maker.apply(maker.validate("propose").validationDigest);
+  await checker.apply(checker.validate("approve").validationDigest);
+  assert.equal(checker.release().packet.slip.gross.amount,295000);
 });

@@ -9,6 +9,7 @@ type Gate=Parameters<Host["authorize"]>[0];
 type Actor=Host["actor"];
 export type PayAssignment=Readonly<Actor & {
   owner:string;ledger:string;revision:string;journalPin:string;action:"propose"|"approve";
+  allowReturn?:boolean;
   contract:string;payDate:string;attendance:string;instruction:string;expiresAt:number;
 }>;
 const pin=(v:string)=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
@@ -25,7 +26,8 @@ export function payWorkAssignment(host:Host,current:()=>PayAssignment|null){
     typeof book!=="string"||!/^[a-zA-Z0-9._-]{1,100}$/.test(book)||typeof payDate!=="string"||
     !/^[1-9]\d{3}-\d\d-\d\d$/.test(payDate)||!Number.isFinite(Date.parse(payDate))||
     new Date(payDate).toISOString().slice(0,10)!==payDate||!Number.isSafeInteger(expiresAt)||
-    !(action==="propose"||action==="approve"))return null;
+    !(action==="propose"||action==="approve")||
+    (b.allowReturn!==undefined&&(typeof b.allowReturn!=="boolean"||b.allowReturn&&action!=="approve")))return null;
   const key="payroll."+owner+"."+payDate.slice(0,7)+"."+contract+".generated";
   const deadline=performance.now()+expiresAt-Date.now();
   const bound=()=>current()===issued&&JSON.stringify(issued)===stamp&&same(host.actor,b)&&
@@ -43,7 +45,7 @@ export function payWorkAssignment(host:Host,current:()=>PayAssignment|null){
   const authorize=(scope:PayAssignment,q:Gate)=>q.key===key&&q.attendance===attendance&&q.instruction===instruction&&
     q.draft===undefined&&pin(q.subject)&&active(scope)&&(
       (q.op==="inspect"&&q.mode==="read"&&q.validationDigest===undefined)||
-      (q.op===action&&(q.mode==="VALIDATE_ONLY"||q.mode==="VALIDATE_AND_EXECUTE")&&pin(q.validationDigest!)));
+      ((q.op===action||q.op==="return"&&b.allowReturn===true)&&(q.mode==="VALIDATE_ONLY"||q.mode==="VALIDATE_AND_EXECUTE")&&pin(q.validationDigest!)));
   function open(actor:Actor,guard:(q:Gate)=>boolean){
     if(!same(actor,b)||!active(b))throw Error("pay-assignment");
     const work=newPayBook({actor:{member,principal},time,ledger,approvedInstruction,
@@ -51,5 +53,12 @@ export function payWorkAssignment(host:Host,current:()=>PayAssignment|null){
     // Keep release(), the graph, grants and payroll sources inside the host.
     return Object.freeze({validate:work.validate,apply:work.apply});
   }
-  return Object.freeze({binding:b,active,authorize,open});
+  function overview(){
+    if(!active(b))throw Error("pay-assignment");
+    const result=newPayBook({actor:{member,principal},time,ledger,approvedInstruction,
+      authorize:q=>q.op==="inspect"&&authorize(b,q)&&permitted(q)===true&&bound()}).overview();
+    if(!active(b))throw Error("pay-assignment");
+    return result;
+  }
+  return Object.freeze({binding:b,active,authorize,open,overview});
 }
