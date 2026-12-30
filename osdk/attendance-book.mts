@@ -7,7 +7,7 @@ const kind="attendance.approval.v1";
 type Decision={action:"submit";sheet:Submission}|{action:"return"|"approve";subject:string};
 type Event={actor:string;previous:string|null;decision:Decision;terms:Terms};
 type Row=ReturnType<PayrollGraph["rows"]>[number];
-type Permission=(scope:string,op:"inspect"|"export"|Decision["action"],validationDigest?:string)=>boolean;
+type Permission=(scope:string,op:"inspect"|"export"|"calculate"|Decision["action"],validationDigest?:string)=>boolean;
 const hash=(e:Event)=>digest({kind,event:e});
 function validRef(s:string){if(typeof s!=="string"||!/^[a-z0-9][a-z0-9-]{0,47}$/.test(s))refuse("actor");}
 export function attendanceKey(t:Terms) {
@@ -104,6 +104,14 @@ export function attendanceBook(source:Terms,actor:string,client:PayrollGraph,all
         if(head!==client.version()||state().previous!==added.topic)refuse("readback");
         return {head,topic:added.topic,executionMode:"VALIDATE_AND_EXECUTE" as const};
       }finally{busy=false;}
+    },
+    approvedForPay(){
+      if(busy)refuse("busy");
+      allow("inspect");
+      const {events,previous}=state(),decision=events.at(-2)?.decision;
+      if(!previous||events.at(-1)?.decision.action!=="approve"||decision?.action!=="submit")refuse("not-approved");
+      allow("calculate",previous);
+      return structuredClone({terms,sheet:decision.sheet,approval:previous});
     },
     export(pay?:{office:string;result:Result}){
       if(busy)refuse("busy");
